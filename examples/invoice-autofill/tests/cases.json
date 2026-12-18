@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "name": "parses invoice fields from OCR fixture and fills OA browser form",
+      "action": "captureAndFill",
+      "input": {},
+      "fixtures": {
+        "screen.captureRegion": { "image": "mock://invoice.png", "width": 1000, "height": 600, "mimeType": "image/png" },
+        "ocr.recognize": "@fixture:ocr_invoice.json",
+        "browser.fill": [
+          { "matched": "input[aria-label='发票代码']", "value": "031002200111" },
+          { "matched": "input[aria-label='发票号码']", "value": "88776655" },
+          { "matched": "input[aria-label='报销金额']", "value": "356.80" }
+        ]
+      },
+      "expect": {
+        "filled": true,
+        "invoiceCode": "031002200111",
+        "invoiceNumber": "88776655",
+        "amount": "356.80"
+      },
+      "expectCalls": [
+        "screen.captureRegion",
+        "ocr.recognize",
+        "browser.fill",
+        "storage.set",
+        "ui.toast"
+      ]
+    },
+    {
+      "name": "returns filled=false gracefully when OCR text misses amount",
+      "action": "captureAndFill",
+      "input": {},
+      "fixtures": {
+        "screen.captureRegion": { "image": "mock://blurry.png", "width": 400, "height": 200, "mimeType": "image/png" },
+        "ocr.recognize": { "text": "模糊图片无法识别", "blocks": [] }
+      },
+      "expect": {
+        "filled": false,
+        "invoiceNumber": "",
+        "amount": ""
+      }
+    },
+    {
+      "name": "hotkey trigger captures, fills, and opens foreground window",
+      "trigger": "onQuickCapture",
+      "input": {},
+      "fixtures": {
+        "screen.captureRegion": { "image": "mock://invoice.png", "width": 1000, "height": 600, "mimeType": "image/png" },
+        "ocr.recognize": "@fixture:ocr_invoice.json",
+        "browser.fill": { "matched": "input", "value": "ok" }
+      },
+      "expect": {
+        "filled": true,
+        "amount": "356.80"
+      },
+      "expectCalls": ["ui.openWindow"]
+    }
+  ]
+}

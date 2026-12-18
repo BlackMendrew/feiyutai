@@ -1,0 +1,456 @@
+{
+  "apiVersion": 1,
+  "minHostVersion": "0.1.0",
+  "forbiddenWebApis": [
+    {
+      "pattern": "\\bfetch\\s*\\(",
+      "name": "fetch",
+      "replacement": "FeiyuHost.http.request({ url, method, ... })",
+      "code": "FORBIDDEN_API_FETCH"
+    },
+    {
+      "pattern": "\\bXMLHttpRequest\\b",
+      "name": "XMLHttpRequest",
+      "replacement": "FeiyuHost.http.request({ url, method, ... })",
+      "code": "FORBIDDEN_API_XHR"
+    },
+    {
+      "pattern": "\\blocalStorage\\b",
+      "name": "localStorage",
+      "replacement": "FeiyuHost.storage.get / set",
+      "code": "FORBIDDEN_API_LOCAL_STORAGE"
+    },
+    {
+      "pattern": "\\bsessionStorage\\b",
+      "name": "sessionStorage",
+      "replacement": "FeiyuHost.storage.get / set",
+      "code": "FORBIDDEN_API_SESSION_STORAGE"
+    },
+    {
+      "pattern": "\\bindexedDB\\b",
+      "name": "indexedDB",
+      "replacement": "FeiyuHost.storage.get / set",
+      "code": "FORBIDDEN_API_INDEXED_DB"
+    },
+    {
+      "pattern": "document\\.cookie",
+      "name": "document.cookie",
+      "replacement": "FeiyuHost.storage.get / set",
+      "code": "FORBIDDEN_API_COOKIE"
+    },
+    {
+      "pattern": "\\beval\\s*\\(",
+      "name": "eval",
+      "replacement": "Pure deterministic JavaScript without dynamic code execution",
+      "code": "FORBIDDEN_API_EVAL"
+    },
+    {
+      "pattern": "new\\s+Function\\s*\\(",
+      "name": "new Function",
+      "replacement": "Pure deterministic JavaScript without dynamic code execution",
+      "code": "FORBIDDEN_API_NEW_FUNCTION"
+    }
+  ],
+  "modules": [
+    {
+      "name": "ui",
+      "description": "宿主内置声明式反馈与窗口控制能力",
+      "methods": [
+        {
+          "name": "toast",
+          "risk": "green",
+          "permission": null,
+          "description": "展示轻提示消息",
+          "paramsType": "{ message: string; level?: 'info' | 'success' | 'warning' | 'error'; durationMs?: number }",
+          "returnType": "void"
+        },
+        {
+          "name": "confirm",
+          "risk": "green",
+          "permission": null,
+          "description": "弹出二次确认框",
+          "paramsType": "{ title: string; message: string; confirmText?: string; cancelText?: string }",
+          "returnType": "{ confirmed: boolean }"
+        },
+        {
+          "name": "progress",
+          "risk": "green",
+          "permission": null,
+          "description": "更新当前任务进度条提示",
+          "paramsType": "{ text: string; percent?: number; done?: boolean }",
+          "returnType": "void"
+        },
+        {
+          "name": "openWindow",
+          "risk": "green",
+          "permission": null,
+          "description": "在后台无头触发态下将工具转为前台可见窗口并传入初始状态",
+          "paramsType": "{ state?: Record<string, unknown> }",
+          "returnType": "void"
+        }
+      ]
+    },
+    {
+      "name": "fs",
+      "description": "经系统原生文件选择器受控读写本地文件与 Excel/CSV",
+      "methods": [
+        {
+          "name": "pickFile",
+          "risk": "green",
+          "permission": "fs:pick",
+          "description": "唤起系统文件选择框，由用户显式点选本地文件",
+          "paramsType": "{ accept?: string[]; multiple?: boolean; title?: string }",
+          "returnType": "{ files: Array<{ handle: string; name: string; size: number; ext: string }> }"
+        },
+        {
+          "name": "saveFile",
+          "risk": "green",
+          "permission": "fs:save",
+          "description": "唤起系统保存对话框写入文本或 Base64 二进制内容",
+          "paramsType": "{ defaultName: string; data: string; encoding?: 'utf8' | 'base64' }",
+          "returnType": "{ saved: boolean; fileName?: string }"
+        },
+        {
+          "name": "readExcel",
+          "risk": "green",
+          "permission": "fs:pick",
+          "description": "由宿主 Rust 原生解析已选中的 .xlsx / .csv 文件为 JSON 表格数组",
+          "paramsType": "{ file: string; sheet?: string }",
+          "returnType": "{ sheets: Array<{ name: string; headers: string[]; rows: Array<Record<string, unknown>> }> }"
+        },
+        {
+          "name": "saveExcel",
+          "risk": "green",
+          "permission": "fs:save",
+          "description": "由宿主 Rust 原生生成 .xlsx 文件并唤起系统保存对话框",
+          "paramsType": "{ defaultName: string; sheets: Array<{ name: string; columns: string[]; rows: Array<Record<string, unknown>> }> }",
+          "returnType": "{ saved: boolean; fileName?: string }"
+        }
+      ]
+    },
+    {
+      "name": "storage",
+      "description": "按 tool_id 严格隔离的本地持久化 KV 存储（单工具配额 50 MB）",
+      "methods": [
+        {
+          "name": "get",
+          "risk": "green",
+          "permission": "storage:kv",
+          "description": "读取指定 key 的值",
+          "paramsType": "{ key: string }",
+          "returnType": "{ value: unknown | null }"
+        },
+        {
+          "name": "set",
+          "risk": "green",
+          "permission": "storage:kv",
+          "description": "写入或更新指定 key 的 JSON 值",
+          "paramsType": "{ key: string; value: unknown }",
+          "returnType": "void"
+        },
+        {
+          "name": "remove",
+          "risk": "green",
+          "permission": "storage:kv",
+          "description": "删除指定 key",
+          "paramsType": "{ key: string }",
+          "returnType": "void"
+        },
+        {
+          "name": "listKeys",
+          "risk": "green",
+          "permission": "storage:kv",
+          "description": "列出当前工具存储的全部 key",
+          "paramsType": "{ prefix?: string }",
+          "returnType": "{ keys: string[] }"
+        }
+      ]
+    },
+    {
+      "name": "clipboard",
+      "description": "系统剪贴板文本读写",
+      "methods": [
+        {
+          "name": "write",
+          "risk": "green",
+          "permission": "clipboard:write",
+          "description": "写入纯文本到系统剪贴板",
+          "paramsType": "{ text: string }",
+          "returnType": "void"
+        },
+        {
+          "name": "read",
+          "risk": "yellow",
+          "permission": "clipboard:read",
+          "description": "读取当前系统剪贴板纯文本",
+          "paramsType": "Record<string, never>",
+          "returnType": "{ text: string }"
+        }
+      ]
+    },
+    {
+      "name": "sys",
+      "description": "系统通知与受控外部链接打开",
+      "methods": [
+        {
+          "name": "notify",
+          "risk": "green",
+          "permission": "sys:notify",
+          "description": "发送系统桌面通知",
+          "paramsType": "{ title: string; body: string }",
+          "returnType": "void"
+        },
+        {
+          "name": "openExternal",
+          "risk": "green",
+          "permission": "sys:openExternal",
+          "description": "经确认后在默认浏览器打开 https:// 或 mailto: 链接",
+          "paramsType": "{ url: string }",
+          "returnType": "{ opened: boolean }"
+        }
+      ]
+    },
+    {
+      "name": "screen",
+      "description": "用户交互式框选截屏（禁止静默全屏截图）",
+      "methods": [
+        {
+          "name": "captureRegion",
+          "risk": "yellow",
+          "permission": "screen:capture",
+          "description": "进入交互框选截屏态，返回图片句柄与尺寸信息",
+          "paramsType": "{ hint?: string }",
+          "returnType": "{ image: string; width: number; height: number; mimeType: 'image/png' }"
+        }
+      ]
+    },
+    {
+      "name": "ocr",
+      "description": "调用系统原生 OCR（Windows WinRT / macOS Vision）",
+      "methods": [
+        {
+          "name": "recognize",
+          "risk": "yellow",
+          "permission": "ocr:recognize",
+          "description": "识别图片中的文字，返回全文与带坐标文本块",
+          "paramsType": "{ image: string; lang?: 'zh-Hans' | 'en' | 'auto' }",
+          "returnType": "{ text: string; blocks: Array<{ text: string; confidence: number; box: { x: number; y: number; width: number; height: number } }> }"
+        }
+      ]
+    },
+    {
+      "name": "http",
+      "description": "宿主 Rust 代理网络请求，支持 URL 前缀白名单与 {{secret:alias}} 凭证注入",
+      "methods": [
+        {
+          "name": "request",
+          "risk": "red",
+          "permission": "http:request:<urlPrefix>",
+          "description": "发送受控 HTTP 请求，自动绕过 CORS 并在命中白名单时注入凭证",
+          "paramsType": "{ url: string; method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; headers?: Record<string, string>; query?: Record<string, string>; body?: unknown; timeoutMs?: number }",
+          "returnType": "{ status: number; ok: boolean; headers: Record<string, string>; data: unknown; text: string }"
+        }
+      ]
+    },
+    {
+      "name": "browser",
+      "description": "经配套 MV3 浏览器插件以人类语义定位操作已登录标签页",
+      "methods": [
+        {
+          "name": "fill",
+          "risk": "red",
+          "permission": "browser:interact:<urlPattern>",
+          "description": "在匹配页面中找到目标输入框并填入值",
+          "paramsType": "{ urlPattern: string; target: SemanticTarget; value: string; clearFirst?: boolean }",
+          "returnType": "{ matched: string; value: string }"
+        },
+        {
+          "name": "click",
+          "risk": "red",
+          "permission": "browser:interact:<urlPattern>",
+          "description": "在匹配页面中点击目标按钮或链接",
+          "paramsType": "{ urlPattern: string; target: SemanticTarget }",
+          "returnType": "{ matched: string }"
+        },
+        {
+          "name": "read",
+          "risk": "red",
+          "permission": "browser:interact:<urlPattern>",
+          "description": "读取匹配页面中目标元素的文本或值",
+          "paramsType": "{ urlPattern: string; target: SemanticTarget }",
+          "returnType": "{ text: string; value?: string }"
+        },
+        {
+          "name": "snapshot",
+          "risk": "red",
+          "permission": "browser:interact:<urlPattern>",
+          "description": "获取匹配页面的精简无障碍元素树摘要",
+          "paramsType": "{ urlPattern: string }",
+          "returnType": "{ url: string; title: string; elements: Array<{ tag: string; role?: string; label?: string; text?: string; name?: string; selector: string }> }"
+        },
+        {
+          "name": "waitFor",
+          "risk": "red",
+          "permission": "browser:interact:<urlPattern>",
+          "description": "等待匹配页面中目标元素出现",
+          "paramsType": "{ urlPattern: string; target: SemanticTarget; timeoutMs?: number }",
+          "returnType": "{ found: boolean; matched: string }"
+        }
+      ]
+    },
+    {
+      "name": "mcp",
+      "description": "调用宿主已配置并授权的 MCP Server Tool",
+      "methods": [
+        {
+          "name": "call",
+          "risk": "red",
+          "permission": "mcp:call:<serverName>",
+          "description": "调用指定 MCP Server 上的 Tool",
+          "paramsType": "{ server: string; tool: string; arguments?: Record<string, unknown> }",
+          "returnType": "{ content: unknown; isError?: boolean }"
+        }
+      ]
+    },
+    {
+      "name": "ai",
+      "description": "宿主统一代理大模型接口，支持 JSON Schema 结构化输出",
+      "methods": [
+        {
+          "name": "chat",
+          "risk": "red",
+          "permission": "ai:chat",
+          "description": "调用宿主配置的大模型进行文本推理或结构化提取",
+          "paramsType": "{ prompt: string; system?: string; schema?: Record<string, unknown> }",
+          "returnType": "{ text: string; data?: unknown }"
+        },
+        {
+          "name": "vision",
+          "risk": "red",
+          "permission": "ai:vision",
+          "description": "调用多模态视觉模型解析复杂版面图片并返回结构化 JSON",
+          "paramsType": "{ image: string; prompt: string; schema?: Record<string, unknown> }",
+          "returnType": "{ text: string; data?: unknown }"
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": "PERMISSION_DENIED",
+      "summary": "当前工具未在 manifest.json 声明或未被用户授予该权限",
+      "hint": "请在 manifest.json 的 permissions 数组中补充对应权限，或运行 `fyt check --fix` 自动推导权限声明。",
+      "fixCommand": "fyt check --fix"
+    },
+    {
+      "code": "URL_NOT_ALLOWED",
+      "summary": "请求的目标 URL 不在已授权的白名单前缀范围内",
+      "hint": "请检查 manifest.json 中的 `http:request:<urlPrefix>` 或 `browser:interact:<urlPattern>` 是否覆盖当前 URL。",
+      "fixCommand": "fyt check --fix"
+    },
+    {
+      "code": "SECRET_NOT_FOUND",
+      "summary": "引用的凭证别名未在宿主凭证保险箱中配置",
+      "hint": "请在肥鱼台宿主“凭证保险箱”中创建对应别名的凭证，并绑定允许注入的域名模式。",
+      "fixCommand": null
+    },
+    {
+      "code": "SECRET_DOMAIN_MISMATCH",
+      "summary": "目标请求域名与凭证在宿主中绑定的允许域名不匹配",
+      "hint": "凭证仅允许注入到宿主配置的目标域名，请核对请求 URL 是否正确或更新宿主中的凭证域名绑定。",
+      "fixCommand": null
+    },
+    {
+      "code": "INVALID_ARGUMENT",
+      "summary": "调用 FeiyuHost API 时传入的参数对象不符合契约要求",
+      "hint": "所有 FeiyuHost 方法均只接收单个命名参数对象，请对照 feiyu.d.ts 检查字段名称与类型。",
+      "fixCommand": "fyt check --json"
+    },
+    {
+      "code": "USER_CANCELLED",
+      "summary": "用户主动取消了文件选择、框选截屏或二次确认操作",
+      "hint": "请在 tool.js 中捕获 USER_CANCELLED 并优雅提示，不要将其视为崩溃异常。",
+      "fixCommand": null
+    },
+    {
+      "code": "BROWSER_NOT_CONNECTED",
+      "summary": "肥鱼台浏览器扩展未安装或尚未与宿主建立 Native Messaging 连接",
+      "hint": "请在宿主设置页按照 3 步引导在 Edge/Chrome 中加载扩展目录并确认连接绿灯。",
+      "fixCommand": null
+    },
+    {
+      "code": "BROWSER_TAB_NOT_FOUND",
+      "summary": "浏览器中未找到匹配 urlPattern 的已打开标签页",
+      "hint": "请确认目标网页已在 Edge/Chrome 中打开，并检查 urlPattern 通配符是否正确。",
+      "fixCommand": "fyt inspect <url>"
+    },
+    {
+      "code": "BROWSER_ELEMENT_NOT_FOUND",
+      "summary": "在目标网页中未能定位到指定元素",
+      "hint": "请查看 error.context.candidates 中返回的当前页面可见表单项与按钮列表，优先使用 { label, text, role } 语义定位。",
+      "fixCommand": "fyt inspect <url>"
+    },
+    {
+      "code": "BROWSER_ELEMENT_AMBIGUOUS",
+      "summary": "语义定位器匹配到了多个候选元素",
+      "hint": "请结合 error.context.candidates 补充更精确的 role、label 或兜底 selector。",
+      "fixCommand": "fyt inspect <url>"
+    },
+    {
+      "code": "OCR_LANGUAGE_MISSING",
+      "summary": "当前 Windows 系统缺少简体中文（zh-Hans）原生 OCR 语言包",
+      "hint": "请按宿主引导安装 Windows 简体中文语言包，或在工具已获 ai:vision 权限时降级调用 FeiyuHost.ai.vision。",
+      "fixCommand": null
+    },
+    {
+      "code": "STORAGE_QUOTA_EXCEEDED",
+      "summary": "当前工具本地 storage 占用已超过 50 MB 上限",
+      "hint": "请清理历史缓存数据，避免将大体积图片或文件内容直接存入 storage。",
+      "fixCommand": null
+    },
+    {
+      "code": "EXECUTION_CANCELLED",
+      "summary": "任务已被用户通过全局急停热键（CmdOrCtrl+Alt+.）中止",
+      "hint": "急停会中断飞行中的 HTTP 与浏览器指令，属于用户主动干预。",
+      "fixCommand": null
+    },
+    {
+      "code": "TIMEOUT",
+      "summary": "操作超出设定的等待时间或后台无头唤醒 60 秒硬超时",
+      "hint": "请增大 timeoutMs（若适用）或拆分耗时逻辑，后台触发器单次执行不可超过 60 秒。",
+      "fixCommand": null
+    },
+    {
+      "code": "HOST_INTERNAL_ERROR",
+      "summary": "宿主底层发生未预期异常",
+      "hint": "请点击标题栏“复制诊断信息给 AI”导出脱敏诊断包进行排查。",
+      "fixCommand": null
+    }
+  ],
+  "uiSchema": {
+    "description": "声明式 UI 规范（tool.js 默认导出 ui 字段，免写 HTML/CSS）",
+    "components": [
+      {
+        "type": "page",
+        "props": "title: string; subtitle?: string; sections: UiSection[]"
+      },
+      {
+        "type": "form",
+        "props": "id: string; title?: string; fields: UiField[]; submitLabel: string; action: string"
+      },
+      {
+        "type": "table",
+        "props": "id: string; title?: string; columns: Array<{ key: string; label: string }>; bindResult?: string; actions?: Array<{ label: string; action: string }>"
+      },
+      {
+        "type": "card",
+        "props": "id: string; title: string; fields: Array<{ key: string; label: string }>; bindResult?: string"
+      },
+      {
+        "type": "actions",
+        "props": "items: Array<{ label: string; action: string; variant?: 'primary' | 'secondary' | 'danger' }>"
+      }
+    ],
+    "fieldTypes": ["text", "textarea", "number", "select", "checkbox", "date", "file"]
+  }
+}

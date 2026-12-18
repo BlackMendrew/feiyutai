@@ -1,0 +1,56 @@
+name: Release Host Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            rust_target: x86_64-pc-windows-msvc
+            bundles: nsis
+          - platform: windows-latest
+            rust_target: aarch64-pc-windows-msvc
+            bundles: nsis
+          - platform: macos-latest
+            rust_target: universal-apple-darwin
+            bundles: dmg
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || matrix.rust_target }}
+
+      - name: Install Tauri CLI v2
+        run: npm install --prefix apps/host
+
+      - name: Build Tauri Host
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/host
+          tagName: v__VERSION__
+          releaseName: "Feiyutai v__VERSION__"
+          releaseBody: "Automated multi-platform build (Windows x64/ARM64 NSIS currentUser + macOS Universal DMG)."
+          releaseDraft: true
+          prerelease: false
+          args: --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}

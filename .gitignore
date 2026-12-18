@@ -1,0 +1,29 @@
+# Build artifacts
+/target/
+**/target/
+/dist/
+**/src-tauri/gen/
+node_modules/
+*.log
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Feiyutai Security Redlines (NEVER commit secrets, private keys, or internal team bundles)
+*.fyt
+*.fytcfg
+team-trust.json
+*.p12
+*.pfx
+*.pem
+*.key
+*.sig
+.env
+.env.*
+feiyutai-dev-key*.json
+keys/
+private/

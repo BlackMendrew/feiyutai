@@ -1,0 +1,10 @@
+{
+  "name": "feiyutai-host",
+  "private": true,
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

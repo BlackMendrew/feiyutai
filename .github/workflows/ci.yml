@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  contract-and-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Verify contract generation is up to date
+        run: |
+          python3 scripts/gen_contract.py
+          git diff --exit-code feiyutai-skill/reference/
+
+      - name: Run headless golden example tests
+        run: node crates/fyt-cli/runtime/headless_runner.mjs examples/invoice-autofill
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cargo test (core crates & CLI)
+        run: cargo test -p feiyu-contract -p feiyu-bundle -p fyt-cli
+
+      - name: Smoke test fyt CLI check & test on golden example
+        run: |
+          cargo run -p fyt-cli -- check examples/invoice-autofill --json
+          cargo run -p fyt-cli -- test examples/invoice-autofill --json
+
+  host-compile-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check Tauri host compilation
+        run: cargo check -p feiyutai-host
