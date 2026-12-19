@@ -14,7 +14,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Verify contract generation is up to date
         run: |
@@ -35,7 +35,7 @@ jobs:
           cargo run -p fyt-cli -- check examples/invoice-autofill --json
           cargo run -p fyt-cli -- test examples/invoice-autofill --json
 
-  host-compile-check:
+  host-test-matrix:
     strategy:
       fail-fast: false
       matrix:
@@ -47,5 +47,5 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Check Tauri host compilation
-        run: cargo check -p feiyutai-host
+      - name: Run full workspace tests (including Tauri host)
+        run: cargo test --workspace

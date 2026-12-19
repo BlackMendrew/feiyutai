@@ -63,6 +63,8 @@ pub enum BundleError {
     MissingSignedFile(String),
     #[error("Missing required manifest.json")]
     MissingManifest,
+    #[error("Invalid manifest tool id (must be reverse-DNS): '{0}'")]
+    InvalidToolId(String),
     #[error("Invalid or missing manifest entry '{field}': '{value}'")]
     InvalidManifestEntry { field: String, value: String },
     #[error("TOFU key pinning violation for tool '{tool_id}': expected fingerprint {expected}, got {actual}")]
@@ -393,6 +395,9 @@ pub fn verify_and_read_bundle(fyt_path: &Path) -> Result<VerifiedBundle, BundleE
         .get("manifest.json")
         .ok_or(BundleError::MissingManifest)?;
     let manifest: Manifest = serde_json::from_slice(manifest_bytes)?;
+    if !feiyu_contract::is_valid_tool_id(&manifest.id) {
+        return Err(BundleError::InvalidToolId(manifest.id.clone()));
+    }
 
     // Validate entry.logic and optional entry.view paths are safe and present in bundle
     validate_relative_path(&manifest.entry.logic).map_err(|_| BundleError::InvalidManifestEntry {
@@ -546,6 +551,38 @@ mod tests {
             verify_and_read_bundle(&fyt),
             Err(BundleError::DuplicateEntry(_))
         ));
+        let _ = fs::remove_file(&fyt);
+    }
+
+    #[test]
+    fn rejects_path_traversal_tool_id_in_manifest() {
+        let work = temp_dir().join("feiyutai_bad_tool_id");
+        let _ = fs::remove_dir_all(&work);
+        fs::create_dir_all(&work).unwrap();
+        let manifest = r#"{
+          "id": "../../evil",
+          "name": "Evil",
+          "version": "1.0.0",
+          "author": "mallory",
+          "description": "Path traversal attempt",
+          "apiVersion": 1,
+          "minHostVersion": "0.1.0",
+          "platforms": ["windows", "macos"],
+          "entry": { "logic": "tool.js", "view": null },
+          "permissions": []
+        }"#;
+        fs::write(work.join("manifest.json"), manifest).unwrap();
+        fs::write(work.join("tool.js"), "export default { actions: {} };").unwrap();
+
+        let key = generate_developer_key("mallory");
+        let fyt = temp_dir().join("feiyutai_bad_tool_id.fyt");
+        pack_bundle(&work, &fyt, &key).unwrap();
+
+        assert!(matches!(
+            verify_and_read_bundle(&fyt),
+            Err(BundleError::InvalidToolId(_))
+        ));
+        let _ = fs::remove_dir_all(&work);
         let _ = fs::remove_file(&fyt);
     }
 }

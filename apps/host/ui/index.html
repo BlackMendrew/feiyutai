@@ -4,90 +4,68 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>肥鱼台（Feiyutai）</title>
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #f6f8fa;
-      --card: #ffffff;
-      --text: #1f2328;
-      --muted: #59636e;
-      --accent: #0969da;
-      --border: #d0d7de;
-      --ok: #1a7f37;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0d1117;
-        --card: #161b22;
-        --text: #e6edf3;
-        --muted: #8b949e;
-        --accent: #58a6ff;
-        --border: #30363d;
-        --ok: #3fb950;
-      }
-    }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding: 32px;
-    }
-    .container { max-width: 760px; margin: 0 auto; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 24px;
-      margin-bottom: 16px;
-    }
-    h1 { margin: 0 0 8px; font-size: 24px; }
-    p { margin: 0 0 12px; color: var(--muted); line-height: 1.6; }
-    .badge {
-      display: inline-block;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: rgba(26, 127, 55, 0.14);
-      color: var(--ok);
-    }
-    ul { margin: 12px 0 0; padding-left: 20px; line-height: 1.8; }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
-  </style>
+  <link rel="stylesheet" href="feiyu.css" />
 </head>
 <body>
-  <div class="container">
-    <div class="card">
-      <span class="badge">Phase 1 摸底空壳版</span>
-      <h1>肥鱼台（Feiyutai）桌面宿主</h1>
-      <p>面向团队私域的 AI 原生桌面小工具宿主平台 —— 一次由 AI 生成验证，全团队零环境拖入即用。</p>
-      <div id="env-status">正在检测运行环境...</div>
+  <div class="fy-app">
+    <div class="fy-topbar">
+      <div>
+        <h1 class="fy-title">肥鱼台（Feiyutai）</h1>
+        <p class="fy-subtitle" id="host-meta">正在初始化宿主...</p>
+      </div>
+      <div class="fy-row">
+        <button class="fy-btn fy-btn-primary" id="btn-import-fyt" type="button">+ 导入工具包（.fyt）</button>
+      </div>
     </div>
-    <div class="card">
-      <h2>Windows 种子用户摸底验证项</h2>
-      <ul>
-        <li>确认安装包无需管理员权限即可完成安装（<code>currentUser</code> 模式）</li>
-        <li>记录首次启动 SmartScreen 提示与“更多信息 → 仍要运行”路径</li>
-        <li>确认公司杀软 / EDR 未拦截宿主主程序启动</li>
-        <li>确认 Edge 浏览器 <code>edge://extensions</code> 允许开启“开发人员模式”</li>
-      </ul>
+
+    <div class="fy-tabs">
+      <button class="fy-tab active" data-tab="tools" type="button">工具箱</button>
+      <button class="fy-tab" data-tab="trust" type="button">团队信任库</button>
+      <button class="fy-tab" data-tab="secrets" type="button">凭证保险箱</button>
     </div>
+
+    <section id="tab-tools">
+      <div id="tools-list"></div>
+    </section>
+
+    <section id="tab-trust" style="display:none">
+      <div class="fy-card">
+        <div class="fy-space-between">
+          <div>
+            <h3 class="fy-card-title" style="margin-bottom:4px">团队信任公钥列表</h3>
+            <p class="fy-muted" style="margin:0">只有导入到信任库的作者公钥，才允许授予红灯权限（内网接口、凭证注入、自动化操作）。</p>
+          </div>
+          <button class="fy-btn fy-btn-primary" id="btn-import-trust" type="button">导入 team-trust.json</button>
+        </div>
+      </div>
+      <div id="trust-list"></div>
+    </section>
+
+    <section id="tab-secrets" style="display:none">
+      <div class="fy-card">
+        <h3 class="fy-card-title">新增 / 更新凭证（OS 钥匙串托管）</h3>
+        <p class="fy-muted" style="margin-top:0">凭证保存在系统钥匙串中，界面不回显明文；工具仅能通过 <code>{{secret:别名}}</code> 在绑定域名内由宿主自动注入。</p>
+        <div class="fy-field">
+          <label class="fy-label">凭证别名 <span class="fy-required">*</span></label>
+          <input class="fy-input" id="secret-alias" placeholder="例如：oa_token" />
+        </div>
+        <div class="fy-field">
+          <label class="fy-label">允许注入的域名模式 <span class="fy-required">*</span></label>
+          <input class="fy-input" id="secret-pattern" placeholder="例如：https://oa.example.com/*" />
+        </div>
+        <div class="fy-field">
+          <label class="fy-label">凭证内容（不会再次显示） <span class="fy-required">*</span></label>
+          <input class="fy-input" id="secret-value" type="password" placeholder="粘贴 Token 或 API Key" />
+        </div>
+        <button class="fy-btn fy-btn-primary" id="btn-save-secret" type="button">保存到系统钥匙串</button>
+      </div>
+      <div id="secrets-list"></div>
+    </section>
   </div>
-  <script>
-    (async () => {
-      const el = document.getElementById('env-status');
-      try {
-        if (window.__TAURI__?.core?.invoke) {
-          const info = await window.__TAURI__.core.invoke('host_info');
-          el.innerHTML = `宿主版本：<code>v${info.hostVersion}</code> · 契约版本：<code>apiVersion ${info.apiVersion}</code> · 平台：<code>${info.os}/${info.arch}</code>`;
-        } else {
-          el.textContent = '浏览器预览模式（非 Tauri 容器）';
-        }
-      } catch (err) {
-        el.textContent = '环境检测异常：' + String(err);
-      }
-    })();
-  </script>
+
+  <div id="modal-root"></div>
+  <div class="fy-toast-container" id="toast-container"></div>
+
+  <script src="app.js"></script>
 </body>
 </html>

@@ -18,7 +18,7 @@ jobs:
           - platform: windows-latest
             rust_target: x86_64-pc-windows-msvc
             bundles: nsis
-          - platform: windows-latest
+          - platform: windows-11-arm
             rust_target: aarch64-pc-windows-msvc
             bundles: nsis
           - platform: macos-latest

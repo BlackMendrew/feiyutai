@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tool-sandbox",
+  "description": "Capability for isolated Feiyutai tool windows served via custom feiyu protocol",
+  "windows": ["tool-*"],
+  "remote": {
+    "urls": [
+      "feiyu://localhost/*",
+      "http://feiyu.localhost/*"
+    ]
+  },
+  "permissions": [
+    "core:default"
+  ]
+}
