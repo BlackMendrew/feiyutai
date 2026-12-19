@@ -8,6 +8,7 @@ mod hotkey_runner;
 mod http_proxy;
 mod screen_ocr;
 mod secrets;
+mod skill_export;
 mod updater_config;
 
 use ai_proxy::{execute_ai_chat, execute_ai_vision, load_ai_config, save_ai_config, AiProxyConfig};
@@ -33,6 +34,7 @@ use http_proxy::{execute_http_request, HttpRequestParams};
 use screen_ocr::{capture_region, ocr_recognize, ImageHandleRegistry};
 use secrets::{OsKeyringBackend, SecretBackend};
 use serde::{Deserialize, Serialize};
+use skill_export::{export_official_skill, SkillExportResult};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -630,6 +632,24 @@ fn import_team_config(
 ) -> Result<TeamConfigImportResult, String> {
     ensure_main_window(&window)?;
     parse_and_import_team_config(Path::new(&file_path), &state.db)
+}
+
+#[tauri::command]
+fn pick_skill_export_dir(window: WebviewWindow) -> Result<Option<String>, String> {
+    ensure_main_window(&window)?;
+    let path = rfd::FileDialog::new()
+        .set_title("选择导出官方 AI Skill 的目标目录")
+        .pick_folder();
+    Ok(path.map(|p| p.display().to_string()))
+}
+
+#[tauri::command]
+fn export_official_skill_cmd(
+    window: WebviewWindow,
+    target_dir: String,
+) -> Result<SkillExportResult, String> {
+    ensure_main_window(&window)?;
+    export_official_skill(Path::new(&target_dir))
 }
 
 #[tauri::command]
@@ -1616,6 +1636,8 @@ pub fn run() {
             pick_trust_file,
             pick_team_config_file,
             import_team_config,
+            pick_skill_export_dir,
+            export_official_skill_cmd,
             get_host_update_config,
             check_host_update,
             install_host_update,

@@ -121,6 +121,17 @@
       <div class="fy-card">
         <div class="fy-space-between">
           <div>
+            <h3 class="fy-card-title" style="margin-bottom:4px">官方 AI Skill 导出（开箱即用）</h3>
+            <p class="fy-muted" style="margin:0">一键导出完整的 <code>feiyutai-skill/</code>（含工作流、4 篇高频场景范式、反模式与 API 契约），交给 Claude Code / Codex / Cursor / Gemini CLI 即可直接生成 <code>.fyt</code> 工具。</p>
+          </div>
+          <button class="fy-btn fy-btn-primary" id="btn-export-skill" type="button">一键导出官方 AI Skill</button>
+        </div>
+        <p class="fy-muted" id="skill-export-status" style="margin:10px 0 0"></p>
+      </div>
+
+      <div class="fy-card">
+        <div class="fy-space-between">
+          <div>
             <h3 class="fy-card-title" style="margin-bottom:4px">团队配置（team-config.fytcfg）与宿主自动更新</h3>
             <p class="fy-muted" id="update-config-meta" style="margin:0">正在读取更新配置...</p>
           </div>

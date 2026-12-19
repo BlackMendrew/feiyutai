@@ -83,7 +83,54 @@ jobs:
           projectPath: apps/host
           tagName: v__VERSION__
           releaseName: "Feiyutai v__VERSION__"
-          releaseBody: "Automated multi-platform build (Windows x64/ARM64 NSIS currentUser + macOS Universal DMG)."
+          releaseBody: "Automated multi-platform build (Windows x64/ARM64 NSIS currentUser + macOS Universal DMG + standalone fyt CLI + official feiyutai-skill-v1.zip)."
           releaseDraft: true
           prerelease: false
           args: --config ${{ steps.updater.outputs.config_path }} --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}
+
+      - name: Build & Upload Standalone fyt CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cargo build --release -p fyt-cli --target ${{ matrix.rust_target }}
+          $ver = (Get-Content apps/host/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          $tag = "v$ver"
+          $outBin = "fyt-${{ matrix.rust_target }}.exe"
+          Copy-Item "target/${{ matrix.rust_target }}/release/fyt.exe" $outBin
+          $uploaded = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            gh release upload $tag $outBin --clobber
+            if ($LASTEXITCODE -eq 0) {
+              $uploaded = $true
+              break
+            }
+            if ($attempt -lt 3) {
+              Write-Host "gh release upload failed (attempt $attempt/3), retrying in 3s..."
+              Start-Sleep -Seconds 3
+            }
+          }
+          if (-not $uploaded) { exit 1 }
+
+      - name: Build & Upload Standalone fyt CLI + Official Skill ZIP (macOS Universal)
+        if: runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cargo build --release -p fyt-cli --target aarch64-apple-darwin
+          cargo build --release -p fyt-cli --target x86_64-apple-darwin
+          lipo -create target/aarch64-apple-darwin/release/fyt target/x86_64-apple-darwin/release/fyt -output fyt-universal-apple-darwin
+          chmod +x fyt-universal-apple-darwin
+          zip -r feiyutai-skill-v1.zip feiyutai-skill
+          VER=$(node -p "require('./apps/host/src-tauri/tauri.conf.json').version")
+          for attempt in 1 2 3; do
+            if gh release upload "v${VER}" fyt-universal-apple-darwin feiyutai-skill-v1.zip --clobber; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "gh release upload failed (attempt ${attempt}/3), retrying in 3s..."
+            sleep 3
+          done

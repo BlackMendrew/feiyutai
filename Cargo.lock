@@ -1404,7 +1404,7 @@ dependencies = [
 
 [[package]]
 name = "feiyu-bundle"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -1422,7 +1422,7 @@ dependencies = [
 
 [[package]]
 name = "feiyu-contract"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "regex",
  "serde",
@@ -1432,7 +1432,7 @@ dependencies = [
 
 [[package]]
 name = "feiyutai-host"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -1464,7 +1464,7 @@ dependencies = [
 
 [[package]]
 name = "feiyutai-nm-host"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde_json",
  "tokio",
@@ -1646,7 +1646,7 @@ dependencies = [
 
 [[package]]
 name = "fyt-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "clap",

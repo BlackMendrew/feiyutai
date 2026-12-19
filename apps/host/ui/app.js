@@ -533,6 +533,22 @@
     }
   });
 
+  document.getElementById('btn-export-skill')?.addEventListener('click', async () => {
+    const statusEl = document.getElementById('skill-export-status');
+    try {
+      const targetDir = await invoke('pick_skill_export_dir');
+      if (!targetDir) return;
+      const res = await invoke('export_official_skill_cmd', { targetDir });
+      if (statusEl) {
+        statusEl.textContent = `已导出 ${res.fileCount} 个官方 Skill 文件至：${res.exportedDir}`;
+      }
+      toast('success', `已导出官方 AI Skill（共 ${res.fileCount} 个文件）`);
+    } catch (e) {
+      if (statusEl) statusEl.textContent = `导出失败: ${e}`;
+      toast('error', `导出官方 AI Skill 失败: ${e}`);
+    }
+  });
+
   document.getElementById('btn-import-team-config')?.addEventListener('click', async () => {
     try {
       const filePath = await invoke('pick_team_config_file');
