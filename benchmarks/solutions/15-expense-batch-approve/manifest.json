@@ -1,0 +1,23 @@
+{
+  "id": "com.feiyutai.bench-15-expense-batch-approve",
+  "name": "待审批列表展示与行按钮确认通过",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "拉取待审批列表展示在 table 中，点击行操作按钮后弹二次确认并 POST 提交审批通过。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "http:request:https://oa.example.com/api/*",
+    "secret:use:oa_token"
+  ],
+  "triggers": [],
+  "requires": []
+}

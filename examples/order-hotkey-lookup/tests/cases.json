@@ -1,0 +1,37 @@
+{
+  "cases": [
+    {
+      "name": "hotkey trigger extracts orderId from clipboard, fetches status, and opens window",
+      "trigger": "onQuickLookup",
+      "input": {},
+      "fixtures": {
+        "clipboard.read": { "text": "客户反馈单号 ORD-20261218 还没发货" },
+        "http.request": {
+          "status": 200,
+          "ok": true,
+          "headers": {},
+          "data": { "status": "SHIPPED", "owner": "陈晨", "updatedAt": "2026-12-18 14:30" },
+          "text": ""
+        }
+      },
+      "expect": {
+        "found": true
+      },
+      "expectCalls": ["clipboard.read", "http.request", "storage.set", "ui.openWindow"]
+    },
+    {
+      "name": "copies formatted customer reply from cached lookup",
+      "action": "copyReply",
+      "input": {},
+      "fixtures": {
+        "storage.get": {
+          "value": { "orderId": "ORD-20261218", "status": "SHIPPED", "owner": "陈晨", "updatedAt": "2026-12-18 14:30" }
+        }
+      },
+      "expect": {
+        "copied": true
+      },
+      "expectCalls": ["storage.get", "clipboard.write", "ui.toast"]
+    }
+  ]
+}

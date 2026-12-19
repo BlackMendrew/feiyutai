@@ -1,0 +1,33 @@
+{
+  "cases": [
+    {
+      "name": "aggregates stored notes and writes clipboard",
+      "action": "exportSummary",
+      "input": {},
+      "fixtures": {
+        "storage.listKeys": {
+          "keys": [
+            "day:Mon",
+            "day:Tue"
+          ]
+        },
+        "storage.get": [
+          {
+            "value": "完成接口联调"
+          },
+          {
+            "value": "通过测试"
+          }
+        ]
+      },
+      "expect": {
+        "count": 2
+      },
+      "expectCalls": [
+        "storage.listKeys",
+        "storage.get",
+        "clipboard.write"
+      ]
+    }
+  ]
+}

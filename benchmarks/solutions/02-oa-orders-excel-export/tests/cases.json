@@ -1,0 +1,40 @@
+{
+  "cases": [
+    {
+      "name": "filters approved rows and exports excel",
+      "action": "exportData",
+      "input": {
+        "month": "2026-12"
+      },
+      "fixtures": {
+        "http.request": {
+          "status": 200,
+          "ok": true,
+          "headers": {},
+          "data": {
+            "items": [
+              {
+                "id": "1",
+                "amount": 50,
+                "status": "APPROVED"
+              },
+              {
+                "id": "2",
+                "amount": 20,
+                "status": "PENDING"
+              }
+            ]
+          },
+          "text": ""
+        },
+        "fs.saveExcel": {
+          "saved": true,
+          "fileName": "approved.xlsx"
+        }
+      },
+      "expect": {
+        "count": 1
+      }
+    }
+  ]
+}

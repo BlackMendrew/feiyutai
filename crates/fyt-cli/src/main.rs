@@ -627,6 +627,41 @@ fn run_static_check(tool_dir: &Path, fix: bool) -> Result<CheckReport> {
             }
         }
 
+        // 2b. Catch common AI anti-patterns: non-object literal args & deprecated declarative UI fields
+        let non_obj_re = Regex::new(r#"FeiyuHost\.([a-zA-Z]+)\.([a-zA-Z]+)\s*\(\s*(?:['"`]|[0-9]|true\b|false\b|\[)"#)?;
+        let deprecated_ui_re = Regex::new(r#"\b(onSubmit|rowActions)\s*:"#)?;
+        for (idx, line) in js_code.lines().enumerate() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("//") || trimmed.starts_with('*') {
+                continue;
+            }
+            if let Some(cap) = non_obj_re.captures(line) {
+                diagnostics.push(Diagnostic {
+                    severity: "error".into(),
+                    code: "NON_OBJECT_API_ARG".into(),
+                    file: manifest.entry.logic.clone(),
+                    line: Some(idx + 1),
+                    message: format!(
+                        "FeiyuHost.{}.{}() must be called with a single named-parameter object",
+                        &cap[1], &cap[2]
+                    ),
+                    hint: "Pass a single object argument, e.g. FeiyuHost.storage.set({ key, value }). See feiyutai-skill/anti-patterns.md.".into(),
+                });
+            }
+            if let Some(cap) = deprecated_ui_re.captures(line) {
+                let bad = &cap[1];
+                let good = if bad == "onSubmit" { "action" } else { "actions" };
+                diagnostics.push(Diagnostic {
+                    severity: "error".into(),
+                    code: "DEPRECATED_UI_FIELD".into(),
+                    file: manifest.entry.logic.clone(),
+                    line: Some(idx + 1),
+                    message: format!("Declarative UI field '{bad}' is not valid in apiVersion 1"),
+                    hint: format!("Replace '{bad}' with '{good}'. See feiyutai-skill/reference/ui-schema.md."),
+                });
+            }
+        }
+
         // 3. Infer secret:use:<alias> from {{secret:alias}} placeholders
         let secret_re = Regex::new(r"\{\{secret:([a-zA-Z0-9_-]+)\}\}")?;
         for cap in secret_re.captures_iter(&js_code) {
@@ -1213,6 +1248,57 @@ mod tests {
             .diagnostics
             .iter()
             .any(|d| d.code == "PERMISSION_PLACEHOLDER_UNRESOLVED"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn catches_non_object_api_arg_and_deprecated_ui_fields() {
+        let dir = std::env::temp_dir().join("feiyutai_cli_antipattern_test");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        fs::write(
+            dir.join("manifest.json"),
+            r#"{
+              "id": "com.example.antipattern",
+              "name": "AntiPattern Test",
+              "version": "0.1.0",
+              "author": "dev",
+              "description": "test",
+              "apiVersion": 1,
+              "minHostVersion": "0.1.0",
+              "platforms": ["windows", "macos"],
+              "entry": { "logic": "tool.js", "view": null },
+              "permissions": ["storage:kv"]
+            }"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("tool.js"),
+            r#"export default {
+              ui: {
+                type: 'page',
+                title: 'Bad',
+                sections: [
+                  { type: 'form', id: 'f', fields: [], submitLabel: 'Go', onSubmit: 'run' },
+                  { type: 'table', id: 't', columns: [], rowActions: [] }
+                ]
+              },
+              actions: {
+                async run() {
+                  await FeiyuHost.storage.set('k', 'v');
+                  await FeiyuHost.ui.toast("done");
+                }
+              }
+            };"#,
+        )
+        .unwrap();
+
+        let report = run_static_check(&dir, false).unwrap();
+        assert!(!report.ok);
+        assert!(report.diagnostics.iter().any(|d| d.code == "NON_OBJECT_API_ARG"));
+        assert!(report.diagnostics.iter().any(|d| d.code == "DEPRECATED_UI_FIELD"));
 
         let _ = fs::remove_dir_all(&dir);
     }

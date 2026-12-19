@@ -1,0 +1,23 @@
+{
+  "id": "com.feiyutai.bench-12-crm-lead-quick-create",
+  "name": "CRM 商机快捷建单（含凭证与二次确认）",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "通过声明式表单收集客户名称与预算，经二次确认后调用内网 CRM POST 接口建单（注入 crm_key）。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "http:request:https://crm.example.com/api/*",
+    "secret:use:crm_key"
+  ],
+  "triggers": [],
+  "requires": []
+}

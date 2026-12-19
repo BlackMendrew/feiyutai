@@ -1,0 +1,26 @@
+{
+  "cases": [
+    {
+      "name": "hotkey polishes clipboard text via ai.chat",
+      "trigger": "onPolish",
+      "input": {},
+      "fixtures": {
+        "clipboard.read": {
+          "text": "赶紧把表发我"
+        },
+        "ai.chat": {
+          "text": "您好，麻烦方便时将表格发我一下，谢谢！"
+        }
+      },
+      "expect": {
+        "polished": true
+      },
+      "expectCalls": [
+        "clipboard.read",
+        "ai.chat",
+        "clipboard.write",
+        "ui.toast"
+      ]
+    }
+  ]
+}

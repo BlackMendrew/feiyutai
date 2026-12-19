@@ -1,0 +1,21 @@
+{
+  "id": "com.feiyutai.oa-report-exporter",
+  "name": "OA 报销明细清洗导出",
+  "version": "1.0.0",
+  "author": "feiyutai-team",
+  "description": "拉取内网 OA 报销单接口（宿主持有凭证），按状态筛选清洗并汇总金额，一键导出原生 Excel。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": ["windows", "macos"],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "http:request:https://oa.example.com/api/*",
+    "secret:use:oa_token",
+    "fs:save"
+  ],
+  "triggers": [],
+  "requires": []
+}

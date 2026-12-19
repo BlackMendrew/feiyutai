@@ -1,0 +1,30 @@
+{
+  "id": "com.feiyutai.bench-03-clipboard-hotkey-order-lookup",
+  "name": "后台快捷键读取剪贴板单号速查",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "按全局快捷键读取剪贴板中的订单号，调用内网接口查询状态并唤起前台窗口展示结果。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "trigger:hotkey",
+    "clipboard:read",
+    "http:request:https://oa.example.com/api/*"
+  ],
+  "triggers": [
+    {
+      "type": "hotkey",
+      "keys": "CmdOrCtrl+Alt+L",
+      "handler": "onLookup"
+    }
+  ],
+  "requires": []
+}

@@ -30,10 +30,10 @@ jobs:
       - name: Cargo test (core crates & CLI)
         run: cargo test -p feiyu-contract -p feiyu-bundle -p fyt-cli
 
-      - name: Smoke test fyt CLI check & test on golden example
+      - name: Build fyt CLI and run AI Benchmark Gate (3 golden examples + 15 scenarios)
         run: |
-          cargo run -p fyt-cli -- check examples/invoice-autofill --json
-          cargo run -p fyt-cli -- test examples/invoice-autofill --json
+          cargo build --bin fyt
+          node benchmarks/run_benchmark.mjs
 
   host-test-matrix:
     strategy:

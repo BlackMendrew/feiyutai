@@ -1,0 +1,33 @@
+{
+  "cases": [
+    {
+      "name": "filters approved expenses, sums total amount, and exports excel",
+      "action": "fetchAndExport",
+      "input": { "month": "2026-12", "status": "APPROVED" },
+      "fixtures": {
+        "http.request": "@fixture:oa_orders.json",
+        "fs.saveExcel": { "saved": true, "fileName": "oa-expenses-2026-12.xlsx" }
+      },
+      "expect": {
+        "exported": 2,
+        "totalAmount": "1000.00",
+        "saved": true
+      },
+      "expectCalls": ["http.request", "fs.saveExcel", "ui.progress", "ui.toast"]
+    },
+    {
+      "name": "handles empty result set without calling saveExcel",
+      "action": "fetchAndExport",
+      "input": { "month": "2026-11", "status": "APPROVED" },
+      "fixtures": {
+        "http.request": { "status": 200, "ok": true, "headers": {}, "data": { "items": [] }, "text": "" }
+      },
+      "expect": {
+        "exported": 0,
+        "totalAmount": "0.00",
+        "saved": false
+      },
+      "expectCalls": ["http.request", "ui.toast"]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "com.feiyutai.bench-11-hotkey-text-polish-ai",
+  "name": "快捷键读取剪贴板并用 AI 润色写回",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "按全局快捷键读取剪贴板草稿，调用 ai.chat 润色为礼貌商务邮件措辞后直接写回剪贴板并弹 toast。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "trigger:hotkey",
+    "clipboard:read",
+    "clipboard:write",
+    "ai:chat"
+  ],
+  "triggers": [
+    {
+      "type": "hotkey",
+      "keys": "CmdOrCtrl+Alt+P",
+      "handler": "onPolish"
+    }
+  ],
+  "requires": []
+}

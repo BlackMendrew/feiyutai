@@ -1,0 +1,23 @@
+{
+  "id": "com.feiyutai.bench-04-excel-dedup-and-export",
+  "name": "本地 Excel 按手机号去重并另存",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "让用户选择一个本地 .xlsx 文件，按 phone 字段去重后导出新的 Excel 文件并提示去重数量。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "fs:pick",
+    "fs:save"
+  ],
+  "triggers": [],
+  "requires": []
+}

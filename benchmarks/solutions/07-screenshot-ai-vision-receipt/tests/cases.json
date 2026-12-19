@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "name": "extracts structured receipt via ai.vision",
+      "action": "extract",
+      "input": {},
+      "fixtures": {
+        "screen.captureRegion": {
+          "image": "mock://ticket.png",
+          "width": 900,
+          "height": 500,
+          "mimeType": "image/png"
+        },
+        "ai.vision": {
+          "text": "{}",
+          "data": {
+            "passenger": "林晓",
+            "total": 1240
+          }
+        }
+      },
+      "expect": {
+        "passenger": "林晓",
+        "total": 1240
+      }
+    }
+  ]
+}

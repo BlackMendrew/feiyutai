@@ -139,6 +139,7 @@
     const rawText = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     const text = isPasswordField(el) ? '' : rawText;
     const name = el.getAttribute('name') || undefined;
+    const placeholder = el.getAttribute('placeholder')?.trim() || undefined;
     const out = {
       tag,
       role,
@@ -147,6 +148,7 @@
     if (label) out.label = label;
     if (text) out.text = text;
     if (name) out.name = name;
+    if (placeholder) out.placeholder = placeholder;
     return out;
   }
 
@@ -159,12 +161,13 @@
     if (!target || typeof target !== 'object') return [];
     const visible = Array.from(document.querySelectorAll(INTERACTIVE_SELECTOR)).filter(isVisible);
 
-    // 1. Semantic matching: label / text / role
-    const hasSemantic = Boolean(target.label || target.text || target.role);
+    // 1. Semantic matching: label / text / role / placeholder
+    const hasSemantic = Boolean(target.label || target.text || target.role || target.placeholder);
     if (hasSemantic) {
       const wantRole = target.role ? String(target.role).toLowerCase() : null;
       const wantLabel = target.label ? String(target.label).trim().toLowerCase() : null;
       const wantText = target.text ? String(target.text).trim().toLowerCase() : null;
+      const wantPlaceholder = target.placeholder ? String(target.placeholder).trim().toLowerCase() : null;
 
       const exactMatches = [];
       const partialMatches = [];
@@ -175,6 +178,7 @@
 
         const label = getAccessibleLabel(el).toLowerCase();
         const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const placeholder = (el.getAttribute('placeholder') || '').trim().toLowerCase();
 
         let exact = true;
         let partial = true;
@@ -186,6 +190,10 @@
         if (wantText) {
           if (text !== wantText) exact = false;
           if (!text.includes(wantText)) partial = false;
+        }
+        if (wantPlaceholder) {
+          if (placeholder !== wantPlaceholder) exact = false;
+          if (!placeholder.includes(wantPlaceholder)) partial = false;
         }
 
         if (exact) exactMatches.push(el);

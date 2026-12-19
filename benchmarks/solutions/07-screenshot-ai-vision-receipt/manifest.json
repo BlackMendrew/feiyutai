@@ -1,0 +1,24 @@
+{
+  "id": "com.feiyutai.bench-07-screenshot-ai-vision-receipt",
+  "name": "复杂行程单截图调用视觉模型结构化提取",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "框选复杂排版行程单截图，调用宿主代理的 ai.vision 返回结构化 JSON 并持久化保存。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "screen:capture",
+    "ai:vision",
+    "storage:kv"
+  ],
+  "triggers": [],
+  "requires": []
+}

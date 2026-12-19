@@ -1,0 +1,13 @@
+{
+  "status": 200,
+  "ok": true,
+  "headers": { "content-type": "application/json" },
+  "data": {
+    "items": [
+      { "orderNo": "EXP-2026-001", "applicant": "张敏", "department": "财务部", "amount": 420.5, "status": "APPROVED" },
+      { "orderNo": "EXP-2026-002", "applicant": "李强", "department": "研发部", "amount": 180, "status": "PENDING" },
+      { "orderNo": "EXP-2026-003", "applicant": "王芳", "department": "市场部", "amount": 579.5, "status": "APPROVED" }
+    ]
+  },
+  "text": ""
+}

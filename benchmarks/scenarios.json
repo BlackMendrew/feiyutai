@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "targetPassRatePercent": 80,
+  "scenarios": [
+    {
+      "id": "01-invoice-ocr-fill",
+      "title": "发票截图 OCR 自动填报 OA",
+      "category": "ocr",
+      "template": "ocr-fill",
+      "prompt": "框选发票区域并用系统原生 OCR 识别发票号码与金额，自动填入 OA 报销页面，按 Esc 取消时优雅退出。",
+      "requiredCapabilities": [
+        "screen.captureRegion",
+        "ocr.recognize",
+        "browser.fill"
+      ]
+    },
+    {
+      "id": "02-oa-orders-excel-export",
+      "title": "内网接口拉取清洗导出 Excel",
+      "category": "http",
+      "template": "table-export",
+      "prompt": "通过宿主凭证占位符调用内网报销接口，过滤已审批单据并导出原生 .xlsx。",
+      "requiredCapabilities": [
+        "http.request",
+        "{{secret:oa_token}}",
+        "fs.saveExcel"
+      ]
+    },
+    {
+      "id": "03-clipboard-hotkey-order-lookup",
+      "title": "后台快捷键读取剪贴板单号速查",
+      "category": "hotkey",
+      "template": "hotkey-lookup",
+      "prompt": "按全局快捷键读取剪贴板中的订单号，调用内网接口查询状态并唤起前台窗口展示结果。",
+      "requiredCapabilities": [
+        "trigger:hotkey",
+        "clipboard.read",
+        "http.request",
+        "ui.openWindow"
+      ]
+    },
+    {
+      "id": "04-excel-dedup-and-export",
+      "title": "本地 Excel 按手机号去重并另存",
+      "category": "excel",
+      "template": "form-action",
+      "prompt": "让用户选择一个本地 .xlsx 文件，按 phone 字段去重后导出新的 Excel 文件并提示去重数量。",
+      "requiredCapabilities": [
+        "fs.pickFile",
+        "fs.readExcel",
+        "fs.saveExcel"
+      ]
+    },
+    {
+      "id": "05-csv-batch-browser-entry",
+      "title": "读取 CSV 逐行填入浏览器表单（含二次确认）",
+      "category": "browser",
+      "template": "form-action",
+      "prompt": "选择本地 CSV 文件读取待办列表，先弹出二次确认，确认后逐行填入 OA 页面并点击保存。",
+      "requiredCapabilities": [
+        "fs.pickFile",
+        "fs.readExcel",
+        "ui.confirm",
+        "browser.fill",
+        "browser.click"
+      ]
+    },
+    {
+      "id": "06-weekly-standup-kv-notes",
+      "title": "周报要点本地记录与一键汇总复制",
+      "category": "storage",
+      "template": "form-action",
+      "prompt": "使用工具隔离存储保存每日进展，支持一键汇总所有键值并复制到剪贴板。",
+      "requiredCapabilities": [
+        "storage.set",
+        "storage.listKeys",
+        "storage.get",
+        "clipboard.write"
+      ]
+    },
+    {
+      "id": "07-screenshot-ai-vision-receipt",
+      "title": "复杂行程单截图调用视觉模型结构化提取",
+      "category": "ai",
+      "template": "ocr-fill",
+      "prompt": "框选复杂排版行程单截图，调用宿主代理的 ai.vision 返回结构化 JSON 并持久化保存。",
+      "requiredCapabilities": [
+        "screen.captureRegion",
+        "ai.vision",
+        "storage.set"
+      ]
+    },
+    {
+      "id": "08-contract-clause-ai-review",
+      "title": "合同条款 AI 风险初审并导出报告",
+      "category": "ai",
+      "template": "form-action",
+      "prompt": "粘贴合同条款后调用宿主 ai.chat 审查风险点，并将 Markdown 报告通过 fs.saveFile 保存。",
+      "requiredCapabilities": [
+        "ai.chat",
+        "fs.saveFile"
+      ]
+    },
+    {
+      "id": "09-oa-page-status-monitor",
+      "title": "OA 审批状态等待与桌面通知",
+      "category": "browser",
+      "template": "form-action",
+      "prompt": "等待 OA 页面出现审批状态区域并读取文本，审批通过时发送系统桌面通知。",
+      "requiredCapabilities": [
+        "browser.waitFor",
+        "browser.read",
+        "sys.notify"
+      ]
+    },
+    {
+      "id": "10-multi-sheet-reconcile",
+      "title": "财务对账表差异比对与导出",
+      "category": "excel",
+      "template": "form-action",
+      "prompt": "读取包含两个 Sheet（台账、银行流水）的 Excel，比对金额差异并导出差异明细表。",
+      "requiredCapabilities": [
+        "fs.pickFile",
+        "fs.readExcel",
+        "fs.saveExcel"
+      ]
+    },
+    {
+      "id": "11-hotkey-text-polish-ai",
+      "title": "快捷键读取剪贴板并用 AI 润色写回",
+      "category": "hotkey",
+      "template": "hotkey-lookup",
+      "prompt": "按全局快捷键读取剪贴板草稿，调用 ai.chat 润色为礼貌商务邮件措辞后直接写回剪贴板并弹 toast。",
+      "requiredCapabilities": [
+        "trigger:hotkey",
+        "clipboard.read",
+        "ai.chat",
+        "clipboard.write"
+      ]
+    },
+    {
+      "id": "12-crm-lead-quick-create",
+      "title": "CRM 商机快捷建单（含凭证与二次确认）",
+      "category": "http",
+      "template": "form-action",
+      "prompt": "通过声明式表单收集客户名称与预算，经二次确认后调用内网 CRM POST 接口建单（注入 crm_key）。",
+      "requiredCapabilities": [
+        "ui.confirm",
+        "http.request",
+        "{{secret:crm_key}}"
+      ]
+    },
+    {
+      "id": "13-ticket-snapshot-audit",
+      "title": "网页表单快照采集并导出 JSON 审计记录",
+      "category": "browser",
+      "template": "form-action",
+      "prompt": "对当前打开的工单系统页面采集无障碍元素快照，将页面标题、URL 和控件数量保存为 JSON 文件。",
+      "requiredCapabilities": [
+        "browser.snapshot",
+        "fs.saveFile"
+      ]
+    },
+    {
+      "id": "14-ocr-id-mask-and-copy",
+      "title": "截图识别手机号并自动脱敏复制",
+      "category": "ocr",
+      "template": "ocr-fill",
+      "prompt": "框选包含手机号的聊天截图，系统原生 OCR 识别后将手机号中间 4 位脱敏为 **** 并写入剪贴板。",
+      "requiredCapabilities": [
+        "screen.captureRegion",
+        "ocr.recognize",
+        "clipboard.write"
+      ]
+    },
+    {
+      "id": "15-expense-batch-approve",
+      "title": "待审批列表展示与行按钮确认通过",
+      "category": "http",
+      "template": "table-export",
+      "prompt": "拉取待审批列表展示在 table 中，点击行操作按钮后弹二次确认并 POST 提交审批通过。",
+      "requiredCapabilities": [
+        "http.request",
+        "ui.confirm",
+        "actions"
+      ]
+    }
+  ]
+}

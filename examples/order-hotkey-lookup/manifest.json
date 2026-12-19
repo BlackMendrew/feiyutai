@@ -1,0 +1,29 @@
+{
+  "id": "com.feiyutai.order-hotkey-lookup",
+  "name": "剪贴板单号快捷键速查",
+  "version": "1.0.0",
+  "author": "feiyutai-team",
+  "description": "复制单号后按全局快捷键自动读取剪贴板、查询订单状态并唤起前台卡片，支持一键复制回复话术。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": ["windows", "macos"],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "trigger:hotkey",
+    "clipboard:read",
+    "clipboard:write",
+    "http:request:https://oa.example.com/api/*",
+    "storage:kv"
+  ],
+  "triggers": [
+    {
+      "type": "hotkey",
+      "keys": "CmdOrCtrl+Alt+L",
+      "handler": "onQuickLookup"
+    }
+  ],
+  "requires": []
+}

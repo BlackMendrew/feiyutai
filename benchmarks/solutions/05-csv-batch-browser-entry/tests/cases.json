@@ -1,0 +1,53 @@
+{
+  "cases": [
+    {
+      "name": "confirms and enters csv rows into browser",
+      "action": "batchFill",
+      "input": {},
+      "fixtures": {
+        "fs.pickFile": {
+          "files": [
+            {
+              "handle": "fh_csv",
+              "name": "tasks.csv",
+              "size": 50,
+              "ext": "csv"
+            }
+          ]
+        },
+        "fs.readExcel": {
+          "sheets": [
+            {
+              "name": "Sheet1",
+              "headers": [
+                "title"
+              ],
+              "rows": [
+                {
+                  "title": "任务一"
+                },
+                {
+                  "title": "任务二"
+                }
+              ]
+            }
+          ]
+        },
+        "ui.confirm": {
+          "confirmed": true
+        },
+        "browser.fill": {
+          "matched": "input",
+          "value": "ok"
+        },
+        "browser.click": {
+          "matched": "button"
+        }
+      },
+      "expect": {
+        "entered": 2,
+        "cancelled": false
+      }
+    }
+  ]
+}

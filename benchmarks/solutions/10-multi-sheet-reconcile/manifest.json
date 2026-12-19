@@ -1,0 +1,23 @@
+{
+  "id": "com.feiyutai.bench-10-multi-sheet-reconcile",
+  "name": "财务对账表差异比对与导出",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "读取包含两个 Sheet（台账、银行流水）的 Excel，比对金额差异并导出差异明细表。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "fs:pick",
+    "fs:save"
+  ],
+  "triggers": [],
+  "requires": []
+}

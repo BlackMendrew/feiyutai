@@ -1,0 +1,29 @@
+{
+  "cases": [
+    {
+      "name": "confirms and approves selected expense row",
+      "action": "approveRow",
+      "input": {
+        "id": "EXP-77"
+      },
+      "fixtures": {
+        "ui.confirm": {
+          "confirmed": true
+        },
+        "http.request": {
+          "status": 200,
+          "ok": true,
+          "headers": {},
+          "data": {
+            "ok": true
+          },
+          "text": ""
+        }
+      },
+      "expect": {
+        "approved": true,
+        "id": "EXP-77"
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "com.feiyutai.bench-05-csv-batch-browser-entry",
+  "name": "读取 CSV 逐行填入浏览器表单（含二次确认）",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "选择本地 CSV 文件读取待办列表，先弹出二次确认，确认后逐行填入 OA 页面并点击保存。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "fs:pick",
+    "browser:interact:https://oa.example.com/*"
+  ],
+  "triggers": [],
+  "requires": []
+}

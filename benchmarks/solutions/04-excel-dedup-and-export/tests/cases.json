@@ -1,0 +1,54 @@
+{
+  "cases": [
+    {
+      "name": "deduplicates rows by phone",
+      "action": "dedup",
+      "input": {},
+      "fixtures": {
+        "fs.pickFile": {
+          "files": [
+            {
+              "handle": "fh_1",
+              "name": "leads.xlsx",
+              "size": 100,
+              "ext": "xlsx"
+            }
+          ]
+        },
+        "fs.readExcel": {
+          "sheets": [
+            {
+              "name": "S1",
+              "headers": [
+                "name",
+                "phone"
+              ],
+              "rows": [
+                {
+                  "name": "A",
+                  "phone": "13800001111"
+                },
+                {
+                  "name": "B",
+                  "phone": "13800001111"
+                },
+                {
+                  "name": "C",
+                  "phone": "13900002222"
+                }
+              ]
+            }
+          ]
+        },
+        "fs.saveExcel": {
+          "saved": true,
+          "fileName": "deduped.xlsx"
+        }
+      },
+      "expect": {
+        "deduped": 2,
+        "removed": 1
+      }
+    }
+  ]
+}

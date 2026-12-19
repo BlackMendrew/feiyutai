@@ -1,0 +1,29 @@
+{
+  "cases": [
+    {
+      "name": "captures and fills invoice amount",
+      "action": "run",
+      "input": {},
+      "fixtures": {
+        "screen.captureRegion": {
+          "image": "mock://inv.png",
+          "width": 800,
+          "height": 400,
+          "mimeType": "image/png"
+        },
+        "ocr.recognize": {
+          "text": "价税合计：¥688.50",
+          "blocks": []
+        },
+        "browser.fill": {
+          "matched": "input",
+          "value": "688.50"
+        }
+      },
+      "expect": {
+        "filled": true,
+        "amount": "688.50"
+      }
+    }
+  ]
+}

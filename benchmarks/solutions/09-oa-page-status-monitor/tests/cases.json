@@ -1,0 +1,27 @@
+{
+  "cases": [
+    {
+      "name": "reads approved status and sends notification",
+      "action": "checkStatus",
+      "input": {},
+      "fixtures": {
+        "browser.waitFor": {
+          "found": true,
+          "matched": "span"
+        },
+        "browser.read": {
+          "text": "已通过"
+        }
+      },
+      "expect": {
+        "approved": true,
+        "status": "已通过"
+      },
+      "expectCalls": [
+        "browser.waitFor",
+        "browser.read",
+        "sys.notify"
+      ]
+    }
+  ]
+}

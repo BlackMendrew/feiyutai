@@ -1,0 +1,29 @@
+{
+  "cases": [
+    {
+      "name": "masks phone numbers from ocr text and copies",
+      "action": "maskAndCopy",
+      "input": {},
+      "fixtures": {
+        "screen.captureRegion": {
+          "image": "mock://chat.png",
+          "width": 500,
+          "height": 200,
+          "mimeType": "image/png"
+        },
+        "ocr.recognize": {
+          "text": "联系人张三 13812345678",
+          "blocks": []
+        }
+      },
+      "expect": {
+        "masked": "联系人张三 138****5678"
+      },
+      "expectCalls": [
+        "screen.captureRegion",
+        "ocr.recognize",
+        "clipboard.write"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "com.feiyutai.bench-14-ocr-id-mask-and-copy",
+  "name": "截图识别手机号并自动脱敏复制",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "框选包含手机号的聊天截图，系统原生 OCR 识别后将手机号中间 4 位脱敏为 **** 并写入剪贴板。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "screen:capture",
+    "ocr:recognize",
+    "clipboard:write"
+  ],
+  "triggers": [],
+  "requires": []
+}

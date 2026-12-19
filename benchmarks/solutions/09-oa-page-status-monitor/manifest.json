@@ -1,0 +1,23 @@
+{
+  "id": "com.feiyutai.bench-09-oa-page-status-monitor",
+  "name": "OA 审批状态等待与桌面通知",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "等待 OA 页面出现审批状态区域并读取文本，审批通过时发送系统桌面通知。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "browser:interact:https://oa.example.com/*",
+    "sys:notify"
+  ],
+  "triggers": [],
+  "requires": []
+}

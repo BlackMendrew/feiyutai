@@ -1,0 +1,23 @@
+{
+  "id": "com.feiyutai.bench-08-contract-clause-ai-review",
+  "name": "合同条款 AI 风险初审并导出报告",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "粘贴合同条款后调用宿主 ai.chat 审查风险点，并将 Markdown 报告通过 fs.saveFile 保存。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "ai:chat",
+    "fs:save"
+  ],
+  "triggers": [],
+  "requires": []
+}

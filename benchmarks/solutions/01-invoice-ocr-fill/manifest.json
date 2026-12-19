@@ -1,0 +1,24 @@
+{
+  "id": "com.feiyutai.bench-01-invoice-ocr-fill",
+  "name": "发票截图 OCR 自动填报 OA",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "框选发票区域并用系统原生 OCR 识别发票号码与金额，自动填入 OA 报销页面，按 Esc 取消时优雅退出。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "screen:capture",
+    "ocr:recognize",
+    "browser:interact:https://oa.example.com/*"
+  ],
+  "triggers": [],
+  "requires": []
+}

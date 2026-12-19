@@ -1,0 +1,24 @@
+{
+  "id": "com.feiyutai.bench-02-oa-orders-excel-export",
+  "name": "内网接口拉取清洗导出 Excel",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "通过宿主凭证占位符调用内网报销接口，过滤已审批单据并导出原生 .xlsx。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "http:request:https://oa.example.com/api/*",
+    "secret:use:oa_token",
+    "fs:save"
+  ],
+  "triggers": [],
+  "requires": []
+}

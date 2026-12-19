@@ -215,6 +215,21 @@ function buildMockHost(contract, manifest, rawFixtures, toolDirPath) {
     checkPermission(manifest, methodSpec, mod, method, params);
     calls.push({ api: `${mod}.${method}`, params });
 
+    const apiKey = `${mod}.${method}`;
+    const q = queues.get(apiKey);
+    if (q && q.length > 0) {
+      const next = q.length > 1 ? q.shift() : q[0];
+      if (next && typeof next === 'object' && next.__throw) {
+        throw createFeiyuError(
+          next.__throw.code || 'HOST_INTERNAL_ERROR',
+          next.__throw.message || 'Simulated error',
+          next.__throw.hint || '',
+          next.__throw.context
+        );
+      }
+      return next;
+    }
+
     if (mod === 'storage') {
       if (method === 'get') return { value: kv.has(params.key) ? kv.get(params.key) : null };
       if (method === 'set') {
@@ -229,21 +244,6 @@ function buildMockHost(contract, manifest, rawFixtures, toolDirPath) {
         const prefix = params.prefix || '';
         return { keys: [...kv.keys()].filter((k) => k.startsWith(prefix)) };
       }
-    }
-
-    const apiKey = `${mod}.${method}`;
-    const q = queues.get(apiKey);
-    if (q && q.length > 0) {
-      const next = q.length > 1 ? q.shift() : q[0];
-      if (next && typeof next === 'object' && next.__throw) {
-        throw createFeiyuError(
-          next.__throw.code || 'HOST_INTERNAL_ERROR',
-          next.__throw.message || 'Simulated error',
-          next.__throw.hint || '',
-          next.__throw.context
-        );
-      }
-      return next;
     }
 
     if (mod === 'ui') {

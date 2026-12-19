@@ -1,0 +1,30 @@
+{
+  "cases": [
+    {
+      "name": "confirms and posts new crm lead",
+      "action": "createLead",
+      "input": {
+        "company": "星河科技",
+        "budget": 50
+      },
+      "fixtures": {
+        "ui.confirm": {
+          "confirmed": true
+        },
+        "http.request": {
+          "status": 201,
+          "ok": true,
+          "headers": {},
+          "data": {
+            "leadId": "LD-889"
+          },
+          "text": ""
+        }
+      },
+      "expect": {
+        "created": true,
+        "leadId": "LD-889"
+      }
+    }
+  ]
+}

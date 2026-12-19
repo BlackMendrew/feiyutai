@@ -1,0 +1,23 @@
+{
+  "cases": [
+    {
+      "name": "reviews contract clause and saves markdown",
+      "action": "review",
+      "input": {
+        "clause": "违约金为合同总额的50%"
+      },
+      "fixtures": {
+        "ai.chat": {
+          "text": "- 风险1：违约金比例偏高"
+        },
+        "fs.saveFile": {
+          "saved": true,
+          "fileName": "contract-review.md"
+        }
+      },
+      "expect": {
+        "saved": true
+      }
+    }
+  ]
+}

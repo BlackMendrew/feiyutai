@@ -1,0 +1,33 @@
+{
+  "cases": [
+    {
+      "name": "captures browser snapshot and exports json",
+      "action": "captureAudit",
+      "input": {},
+      "fixtures": {
+        "browser.snapshot": {
+          "url": "https://oa.example.com/form",
+          "title": "报销单",
+          "elements": [
+            {
+              "tag": "input",
+              "selector": "#a"
+            },
+            {
+              "tag": "button",
+              "selector": "#b"
+            }
+          ]
+        },
+        "fs.saveFile": {
+          "saved": true,
+          "fileName": "audit-snapshot.json"
+        }
+      },
+      "expect": {
+        "saved": true,
+        "elementCount": 2
+      }
+    }
+  ]
+}

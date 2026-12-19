@@ -1,0 +1,23 @@
+{
+  "id": "com.feiyutai.bench-13-ticket-snapshot-audit",
+  "name": "网页表单快照采集并导出 JSON 审计记录",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "对当前打开的工单系统页面采集无障碍元素快照，将页面标题、URL 和控件数量保存为 JSON 文件。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "browser:interact:https://oa.example.com/*",
+    "fs:save"
+  ],
+  "triggers": [],
+  "requires": []
+}

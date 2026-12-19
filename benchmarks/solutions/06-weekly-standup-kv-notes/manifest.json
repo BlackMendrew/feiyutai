@@ -1,0 +1,23 @@
+{
+  "id": "com.feiyutai.bench-06-weekly-standup-kv-notes",
+  "name": "周报要点本地记录与一键汇总复制",
+  "version": "1.0.0",
+  "author": "benchmark",
+  "description": "使用工具隔离存储保存每日进展，支持一键汇总所有键值并复制到剪贴板。",
+  "apiVersion": 1,
+  "minHostVersion": "0.4.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "storage:kv",
+    "clipboard:write"
+  ],
+  "triggers": [],
+  "requires": []
+}

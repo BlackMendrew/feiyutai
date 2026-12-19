@@ -1,0 +1,32 @@
+{
+  "cases": [
+    {
+      "name": "hotkey reads clipboard and opens window",
+      "trigger": "onLookup",
+      "input": {},
+      "fixtures": {
+        "clipboard.read": {
+          "text": "ORD-9001"
+        },
+        "http.request": {
+          "status": 200,
+          "ok": true,
+          "headers": {},
+          "data": {
+            "status": "PAID"
+          },
+          "text": ""
+        }
+      },
+      "expect": {
+        "orderId": "ORD-9001",
+        "status": "PAID"
+      },
+      "expectCalls": [
+        "clipboard.read",
+        "http.request",
+        "ui.openWindow"
+      ]
+    }
+  ]
+}

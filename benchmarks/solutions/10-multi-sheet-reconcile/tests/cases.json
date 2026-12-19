@@ -1,0 +1,66 @@
+{
+  "cases": [
+    {
+      "name": "detects ledger vs bank amount discrepancies",
+      "action": "reconcile",
+      "input": {},
+      "fixtures": {
+        "fs.pickFile": {
+          "files": [
+            {
+              "handle": "fh_rec",
+              "name": "rec.xlsx",
+              "size": 200,
+              "ext": "xlsx"
+            }
+          ]
+        },
+        "fs.readExcel": {
+          "sheets": [
+            {
+              "name": "Ledger",
+              "headers": [
+                "id",
+                "amount"
+              ],
+              "rows": [
+                {
+                  "id": "T1",
+                  "amount": 100
+                },
+                {
+                  "id": "T2",
+                  "amount": 200
+                }
+              ]
+            },
+            {
+              "name": "Bank",
+              "headers": [
+                "id",
+                "amount"
+              ],
+              "rows": [
+                {
+                  "id": "T1",
+                  "amount": 100
+                },
+                {
+                  "id": "T2",
+                  "amount": 180
+                }
+              ]
+            }
+          ]
+        },
+        "fs.saveExcel": {
+          "saved": true,
+          "fileName": "reconcile-diff.xlsx"
+        }
+      },
+      "expect": {
+        "diffCount": 1
+      }
+    }
+  ]
+}
