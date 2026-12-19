@@ -638,7 +638,8 @@ mod windows_ocr {
         let lines = result.Lines().map_err(win_err)?;
         for i in 0..lines.Size().map_err(win_err)? {
             let line = lines.GetAt(i).map_err(win_err)?;
-            let text = line.Text().map_err(win_err)?.to_string();
+            let raw_text = line.Text().map_err(win_err)?.to_string();
+            let text = normalize_winrt_cjk_spacing(&raw_text);
             if text.is_empty() {
                 continue;
             }
@@ -685,7 +686,7 @@ mod windows_ocr {
         }
 
         let full_text = if lines_text.is_empty() {
-            result.Text().map_err(win_err)?.to_string()
+            normalize_winrt_cjk_spacing(&result.Text().map_err(win_err)?.to_string())
         } else {
             lines_text.join("\n")
         };
@@ -740,6 +741,66 @@ mod windows_ocr {
             "请确认系统 OCR 语言包正常后重试。",
         )
     }
+}
+
+#[allow(dead_code)]
+fn is_cjk_or_fullwidth(c: char) -> bool {
+    matches!(
+        c,
+        '\u{3000}'..='\u{303F}'
+            | '\u{3400}'..='\u{4DBF}'
+            | '\u{4E00}'..='\u{9FFF}'
+            | '\u{F900}'..='\u{FAFF}'
+            | '\u{FF00}'..='\u{FFEF}'
+            | '¥'
+    )
+}
+
+/// Normalize horizontal CJK spacing and fullwidth decimal points emitted by Windows WinRT OCR.
+/// Preserves spaces between ASCII words/numbers (e.g. `"Hello World 123"`).
+#[allow(dead_code)]
+pub fn normalize_winrt_cjk_spacing(input: &str) -> String {
+    let mut out_lines = Vec::new();
+    for line in input.split('\n') {
+        let chars: Vec<char> = line.chars().collect();
+        let mut buf = String::with_capacity(line.len());
+        let mut i = 0;
+        while i < chars.len() {
+            let c = chars[i];
+            if c == ' ' || c == '\t' {
+                let mut j = i;
+                while j < chars.len() && (chars[j] == ' ' || chars[j] == '\t') {
+                    j += 1;
+                }
+                let prev = buf.chars().last();
+                let next = chars.get(j).copied();
+                let strip_cjk_gap = matches!((prev, next), (Some(p), Some(n)) if is_cjk_or_fullwidth(p) && is_cjk_or_fullwidth(n));
+                let strip_decimal_gap = matches!((prev, next), (Some(p), Some(n)) if (p.is_ascii_digit() && n == '．') || (p == '．' && n.is_ascii_digit()));
+                if !strip_cjk_gap && !strip_decimal_gap {
+                    buf.push(' ');
+                }
+                i = j;
+                continue;
+            }
+            if c == '．' {
+                let prev_digit = buf.chars().last().map(|p| p.is_ascii_digit()).unwrap_or(false);
+                let mut k = i + 1;
+                while k < chars.len() && (chars[k] == ' ' || chars[k] == '\t') {
+                    k += 1;
+                }
+                let next_digit = chars.get(k).map(|n| n.is_ascii_digit()).unwrap_or(false);
+                if prev_digit && next_digit {
+                    buf.push('.');
+                    i = k;
+                    continue;
+                }
+            }
+            buf.push(c);
+            i += 1;
+        }
+        out_lines.push(buf);
+    }
+    out_lines.join("\n")
 }
 
 fn ocr_recognize_native_blocking(
@@ -833,5 +894,26 @@ mod tests {
             }
         }
         let _ = fs::remove_file(&p);
+    }
+
+    #[test]
+    fn normalizes_winrt_cjk_spacing_and_preserves_english() {
+        assert_eq!(normalize_winrt_cjk_spacing("发 票 代 码"), "发票代码");
+        assert_eq!(
+            normalize_winrt_cjk_spacing("Hello World 123"),
+            "Hello World 123"
+        );
+        assert_eq!(
+            normalize_winrt_cjk_spacing("价 税 合 计 （ 小 写 ） ： ¥ 1280 ． 50"),
+            "价税合计（小写）：¥ 1280.50"
+        );
+        assert_eq!(normalize_winrt_cjk_spacing("1280．50"), "1280.50");
+
+        // Exact raw Windows 11 Windows.Media.Ocr (zh-Hans-CN) output
+        let raw_win11_ocr = "发 票 代 码\n发 票 号 码 ．\n开 票 日 期 ：\n增 值 税 电 子 普 通 发 票\n0440019001 1 1\n88997766\n2026 一 1 2 一 1 9\n购 买 方 名 称 ： 飞 鱼 台 氵 则 试 科 技 有 限 公 司\n价 税 合 计 （ 小 写 ） ： ¥ 1280 ． 50";
+        let normalized = normalize_winrt_cjk_spacing(raw_win11_ocr);
+        assert!(normalized.contains("发票代码\n发票号码．\n开票日期：\n增值税电子普通发票\n"));
+        assert!(normalized.contains("购买方名称：飞鱼台氵则试科技有限公司\n"));
+        assert!(normalized.contains("价税合计（小写）：¥ 1280.50"));
     }
 }

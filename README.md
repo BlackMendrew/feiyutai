@@ -71,11 +71,28 @@ feiyutai/
 ├── apps/host/                    # Tauri 2 跨平台桌面宿主与声明式 UI 容器
 ├── extensions/feiyutai-bridge/   # Edge / Chrome 通用 MV3 浏览器桥接扩展
 ├── feiyutai-skill/               # 官方渐进式披露 Agent Skill（SKILL.md / recipes / anti-patterns / reference）
-├── examples/                     # 3 套覆盖全能力组合的黄金示例工具
+├── examples/                     # 7 套覆盖全能力组合的黄金示例工具（含可本机联调演示）
+├── demos/                        # 零依赖本地模拟内网服务与示例测试文件（4 分钟开箱体验）
 ├── benchmarks/                   # 15 个典型办公场景 AI 一次生成率基准评测套件
 ├── docs/INSTALL_GUIDE.md         # 面向非技术同事的双平台安装与扩展加载说明
 └── .github/workflows/            # CI 门禁与多平台自动构建发布（含独立 fyt CLI 与 Skill 包）
 ```
+
+---
+
+## 开箱即用的 7 套示例工具与 4 分钟本地联调沙盒
+
+无需配置公司内网或任何第三方服务，仓库自带零依赖模拟内网服务（`python3 demos/mock-intranet-server.py`）与示例测试文件，可直接真机体验全部核心能力，详见 **[本地联调沙盒指南（demos/README.md）](./demos/README.md)**。
+
+| 示例目录 | 工具 ID | 典型场景与覆盖能力 |
+| :--- | :--- | :--- |
+| [`examples/excel-reconciler`](./examples/excel-reconciler) | `com.example.excel-reconciler` | 双表智能对账器：`fs.pickFile` + `fs.readExcel`（Excel/CSV）+ 双 Sheet `fs.saveExcel` 导出 |
+| [`examples/worklog-collector`](./examples/worklog-collector) | `com.example.worklog-collector` | 周报碎片随手记：`storage` 本地持久化 + 表格行内 `ui.confirm` 删除 + 一键生成 Markdown 复制剪贴板 |
+| [`examples/demo-invoice-oa-filler`](./examples/demo-invoice-oa-filler) | `com.example.demo-invoice-oa-filler` | **本地联调**：`screen.captureRegion` + 原生 OCR + 语义填报 `http://127.0.0.1:18765/oa/expense-form` 并回读回执 |
+| [`examples/demo-ticket-lookup`](./examples/demo-ticket-lookup) | `com.example.demo-ticket-lookup` | **本地联调**：`CmdOrCtrl+Alt+L` 全局快捷键 + 剪贴板读取 + 钥匙串凭证注入查询 `/api/tickets/*` |
+| [`examples/invoice-autofill`](./examples/invoice-autofill) | `com.example.invoice-autofill` | 通用发票截图识别并自动填报企业 OA 表单（标准模板参考） |
+| [`examples/oa-report-exporter`](./examples/oa-report-exporter) | `com.feiyutai.oa-report-exporter` | 内网接口拉取（`{{secret:oa_token}}`）+ 清洗汇总 + 多 Sheet 原生 Excel 导出 |
+| [`examples/order-hotkey-lookup`](./examples/order-hotkey-lookup) | `com.feiyutai.order-hotkey-lookup` | 后台快捷键读取剪贴板单号、接口速查、前台弹出结果卡片与话术复制 |
 
 ---
 

@@ -1,0 +1,77 @@
+{
+  "cases": [
+    {
+      "name": "adds a new worklog entry into KV storage",
+      "action": "addEntry",
+      "input": {
+        "category": "项目推进",
+        "hours": 2.5,
+        "content": "完成对账工具真机联调",
+        "date": "2026-12-19"
+      },
+      "fixtures": {
+        "storage.get": { "value": [] }
+      },
+      "expect": {
+        "added": true
+      },
+      "expectCalls": ["storage.get", "storage.set", "ui.toast"]
+    },
+    {
+      "name": "cancels deleteEntry gracefully when user declines confirmation",
+      "action": "deleteEntry",
+      "input": { "id": "WL-1", "content": "旧记录" },
+      "fixtures": {
+        "storage.get": {
+          "value": [
+            { "id": "WL-1", "date": "2026-12-19", "category": "项目推进", "hours": 2, "content": "旧记录" }
+          ]
+        },
+        "ui.confirm": { "confirmed": false }
+      },
+      "expect": {
+        "deleted": false,
+        "cancelled": true
+      },
+      "expectCalls": ["storage.get", "ui.confirm", "ui.toast"]
+    },
+    {
+      "name": "deletes worklog entry when user confirms",
+      "action": "deleteEntry",
+      "input": { "id": "WL-1", "content": "旧记录" },
+      "fixtures": {
+        "storage.get": {
+          "value": [
+            { "id": "WL-1", "date": "2026-12-19", "category": "项目推进", "hours": 2, "content": "旧记录" },
+            { "id": "WL-2", "date": "2026-12-19", "category": "线上排障", "hours": 1, "content": "排查权限问题" }
+          ]
+        },
+        "ui.confirm": { "confirmed": true }
+      },
+      "expect": {
+        "deleted": true,
+        "cancelled": false,
+        "count": 1
+      },
+      "expectCalls": ["storage.get", "ui.confirm", "storage.set", "ui.toast"]
+    },
+    {
+      "name": "exports grouped Markdown weekly report to clipboard",
+      "action": "exportMarkdown",
+      "input": {},
+      "fixtures": {
+        "storage.get": {
+          "value": [
+            { "id": "WL-1", "date": "2026-12-19", "category": "项目推进", "hours": 2, "content": "完成核心开发" },
+            { "id": "WL-2", "date": "2026-12-19", "category": "团队协作", "hours": 1.5, "content": "组织需求评审" }
+          ]
+        }
+      },
+      "expect": {
+        "exported": true,
+        "count": 2
+      },
+      "expectCalls": ["storage.get", "clipboard.write", "ui.toast"]
+    }
+  ]
+}

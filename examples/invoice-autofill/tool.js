@@ -1,11 +1,36 @@
 function parseInvoiceText(text) {
-  const codeMatch = text.match(/发票代码[:：]?\s*(\d{10,12})/);
-  const numberMatch = text.match(/发票号码[:：]?\s*(\d{8,20})/);
-  const amountMatch = text.match(/(?:价税合计|金额)(?:[（(]?\s*小写\s*[)）]?)?[:：]?\s*[¥￥]?\s*([0-9]+(?:\.[0-9]{1,2})?)/);
+  const normalized = String(text || '')
+    .replace(/．/g, '.')
+    .replace(/，/g, ',')
+    .replace(/：/g, ':')
+    .replace(/（/g, '(')
+    .replace(/）/g, ')');
+  const compact = normalized.replace(/[ \t]+/g, '');
+
+  const codeMatch = compact.match(/发票代码:?(\d{10,12})/);
+  const numberMatch = compact.match(/发票号码:?(\d{8,20})/);
+  const amountMatch = compact.match(
+    /(?:价税合计|金额)(?:\(?小写\)?)?:?[¥￥]?([0-9,]+(?:\.[0-9]{1,2})?)/
+  );
+
+  let invoiceCode = codeMatch ? codeMatch[1] : '';
+  if (!invoiceCode && compact.includes('发票代码')) {
+    const standaloneCode = compact.match(/(?:^|\n)(\d{10,12})(?=\n|$)/);
+    if (standaloneCode) invoiceCode = standaloneCode[1];
+  }
+
+  let invoiceNumber = numberMatch ? numberMatch[1] : '';
+  if (!invoiceNumber && compact.includes('发票号码')) {
+    const candidates = [...compact.matchAll(/(?:^|\n)(\d{8}|\d{20})(?=\n|$)/g)].map((m) => m[1]);
+    invoiceNumber = candidates.find((c) => c !== invoiceCode) || '';
+  }
+
+  const effectiveAmountMatch = amountMatch || compact.match(/[¥￥]([0-9,]+(?:\.[0-9]{1,2})?)/);
+
   return {
-    invoiceCode: codeMatch ? codeMatch[1] : '',
-    invoiceNumber: numberMatch ? numberMatch[1] : '',
-    amount: amountMatch ? amountMatch[1] : '',
+    invoiceCode,
+    invoiceNumber,
+    amount: effectiveAmountMatch ? effectiveAmountMatch[1].replace(/,/g, '') : '',
   };
 }
 

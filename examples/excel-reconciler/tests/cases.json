@@ -1,0 +1,105 @@
+{
+  "cases": [
+    {
+      "name": "detects amount mismatch, only-ledger, and only-channel rows and exports dual-sheet excel",
+      "action": "reconcile",
+      "input": {
+        "ledgerFile": { "handle": "fh_ledger", "name": "ledger.xlsx" },
+        "channelFile": { "handle": "fh_channel", "name": "channel.xlsx" },
+        "keyField": "orderNo",
+        "amountField": "amount"
+      },
+      "fixtures": {
+        "fs.readExcel": [
+          {
+            "sheets": [
+              {
+                "name": "内部台账",
+                "headers": ["orderNo", "amount"],
+                "rows": [
+                  { "orderNo": "ORD-001", "amount": 1280.5 },
+                  { "orderNo": "ORD-002", "amount": 2400 },
+                  { "orderNo": "ORD-003", "amount": 880 }
+                ]
+              }
+            ]
+          },
+          {
+            "sheets": [
+              {
+                "name": "渠道流水",
+                "headers": ["orderNo", "amount"],
+                "rows": [
+                  { "orderNo": "ORD-001", "amount": 1280.5 },
+                  { "orderNo": "ORD-002", "amount": 2300 },
+                  { "orderNo": "ORD-004", "amount": 450 }
+                ]
+              }
+            ]
+          }
+        ],
+        "fs.saveExcel": { "saved": true, "fileName": "reconcile-report.xlsx" }
+      },
+      "expect": {
+        "reconciled": true,
+        "totalChecked": 4,
+        "matchedCount": 1,
+        "diffCount": 3,
+        "mismatchCount": 1,
+        "onlyLedgerCount": 1,
+        "onlyChannelCount": 1,
+        "netDiffAmount": "530.00",
+        "saved": true
+      },
+      "expectCalls": ["fs.readExcel", "fs.saveExcel", "ui.progress", "ui.toast"]
+    },
+    {
+      "name": "reports zero diffs when all ledger and channel orders match",
+      "action": "reconcile",
+      "input": {
+        "ledgerFile": "fh_ledger_ok",
+        "channelFile": "fh_channel_ok",
+        "keyField": "orderNo",
+        "amountField": "amount"
+      },
+      "fixtures": {
+        "fs.readExcel": [
+          {
+            "sheets": [
+              {
+                "name": "Ledger",
+                "headers": ["orderNo", "amount"],
+                "rows": [
+                  { "orderNo": "ORD-101", "amount": 100.1 },
+                  { "orderNo": "ORD-102", "amount": 200.2 }
+                ]
+              }
+            ]
+          },
+          {
+            "sheets": [
+              {
+                "name": "Channel",
+                "headers": ["orderNo", "amount"],
+                "rows": [
+                  { "orderNo": "ORD-101", "amount": "100.10" },
+                  { "orderNo": "ORD-102", "amount": 200.2 }
+                ]
+              }
+            ]
+          }
+        ],
+        "fs.saveExcel": { "saved": false }
+      },
+      "expect": {
+        "reconciled": true,
+        "totalChecked": 2,
+        "matchedCount": 2,
+        "diffCount": 0,
+        "netDiffAmount": "0.00",
+        "saved": false
+      },
+      "expectCalls": ["fs.readExcel", "fs.saveExcel", "ui.toast"]
+    }
+  ]
+}

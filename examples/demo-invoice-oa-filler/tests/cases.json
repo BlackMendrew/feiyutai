@@ -1,0 +1,91 @@
+{
+  "cases": [
+    {
+      "name": "captures invoice OCR, fills OA form by label and placeholder, submits, and reads receipt",
+      "action": "captureAndFill",
+      "input": {},
+      "fixtures": {
+        "screen.captureRegion": { "image": "mock://invoice.png", "width": 900, "height": 480, "mimeType": "image/png" },
+        "ocr.recognize": "@fixture:ocr_invoice.json",
+        "browser.waitFor": [
+          { "found": true, "matched": "#invoice-number" },
+          { "found": true, "matched": "#receipt-no" }
+        ],
+        "browser.fill": [
+          { "matched": "#invoice-code", "value": "044001900111" },
+          { "matched": "#invoice-number", "value": "88997766" },
+          { "matched": "#invoice-date", "value": "2026-12-19" },
+          { "matched": "#expense-amount", "value": "1280.50" },
+          { "matched": "#expense-reason", "value": "差旅及办公电子发票报销" }
+        ],
+        "ui.confirm": { "confirmed": true },
+        "browser.click": { "matched": "#submit-btn" },
+        "browser.read": { "text": "BX-20261219-001" }
+      },
+      "expect": {
+        "filled": true,
+        "submitted": true,
+        "receiptNo": "BX-20261219-001",
+        "invoiceCode": "044001900111",
+        "invoiceNumber": "88997766",
+        "invoiceDate": "2026-12-19",
+        "amount": "1280.50"
+      },
+      "expectCalls": [
+        "screen.captureRegion",
+        "ocr.recognize",
+        "browser.waitFor",
+        "browser.fill",
+        "ui.confirm",
+        "browser.click",
+        "browser.read",
+        "storage.set",
+        "ui.toast"
+      ]
+    },
+    {
+      "name": "fillWithReason handles Windows WinRT OCR spaces and preserves draft when confirm is declined",
+      "action": "fillWithReason",
+      "input": { "reason": "客户现场实施差旅报销" },
+      "fixtures": {
+        "screen.captureRegion": { "image": "mock://winrt_spaced.png", "width": 900, "height": 480, "mimeType": "image/png" },
+        "ocr.recognize": {
+          "text": "发 票 代 码\n发 票 号 码 ．\n开 票 日 期 ：\n增 值 税 电 子 普 通 发 票\n0440019001 1 1\n88997766\n2026 一 1 2 一 1 9\n购 买 方 名 称 ： 飞 鱼 台 氵 则 试 科 技 有 限 公 司\n价 税 合 计 （ 小 写 ） ： ¥ 1280 ． 50",
+          "blocks": []
+        },
+        "browser.waitFor": { "found": true, "matched": "#invoice-number" },
+        "browser.fill": { "matched": "input", "value": "ok" },
+        "ui.confirm": { "confirmed": false }
+      },
+      "expect": {
+        "filled": true,
+        "submitted": false,
+        "invoiceCode": "044001900111",
+        "invoiceNumber": "88997766",
+        "invoiceDate": "2026-12-19",
+        "amount": "1280.50"
+      },
+      "expectCalls": ["screen.captureRegion", "ocr.recognize", "browser.fill", "ui.confirm", "storage.set"]
+    },
+    {
+      "name": "handles USER_CANCELLED when user presses Esc during screen capture",
+      "action": "captureAndFill",
+      "input": {},
+      "fixtures": {
+        "screen.captureRegion": {
+          "__throw": {
+            "code": "USER_CANCELLED",
+            "message": "Screen capture cancelled",
+            "hint": "User cancelled"
+          }
+        }
+      },
+      "expect": {
+        "filled": false,
+        "submitted": false,
+        "cancelled": true
+      },
+      "expectCalls": ["screen.captureRegion", "ui.toast"]
+    }
+  ]
+}

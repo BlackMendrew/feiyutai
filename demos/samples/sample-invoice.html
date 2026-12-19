@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>模拟电子发票预览（供截图识别测试）</title>
+  <style>
+    body { margin: 0; padding: 32px; background: #f8fafc; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+    .invoice { width: 760px; margin: 0 auto; background: #fff; border: 2px solid #b91c1c; padding: 28px 36px; border-radius: 6px; }
+    h1 { text-align: center; color: #b91c1c; margin: 0 0 18px; font-size: 24px; letter-spacing: 2px; }
+    .row { display: flex; justify-content: space-between; font-size: 18px; padding: 10px 0; border-bottom: 1px dashed #e2e8f0; }
+    .row:last-child { border-bottom: none; }
+    .label { color: #475569; font-weight: 600; }
+    .val { color: #0f172a; font-weight: 700; font-family: Consolas, Menlo, monospace; }
+  </style>
+</head>
+<body>
+  <div class="invoice">
+    <h1>增值税电子普通发票</h1>
+    <div class="row"><span class="label">发票代码：</span><span class="val">044001900111</span></div>
+    <div class="row"><span class="label">发票号码：</span><span class="val">88997766</span></div>
+    <div class="row"><span class="label">开票日期：</span><span class="val">2026-12-19</span></div>
+    <div class="row"><span class="label">购买方名称：</span><span class="val">飞鱼台测试科技有限公司</span></div>
+    <div class="row"><span class="label">项目名称：</span><span class="val">*信息技术服务*云主机租用费</span></div>
+    <div class="row"><span class="label">价税合计（小写）：</span><span class="val">¥1280.50</span></div>
+  </div>
+</body>
+</html>

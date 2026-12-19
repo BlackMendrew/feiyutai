@@ -1,0 +1,58 @@
+{
+  "elements": [
+    {
+      "label": "发票代码",
+      "name": "invoiceCode",
+      "placeholder": "10-12 位数字发票代码",
+      "role": "textbox",
+      "selector": "#invoice-code",
+      "tag": "input"
+    },
+    {
+      "label": "发票号码",
+      "name": "invoiceNumber",
+      "placeholder": "8-20 位发票号码",
+      "role": "textbox",
+      "selector": "#invoice-number",
+      "tag": "input"
+    },
+    {
+      "label": "开票日期",
+      "name": "invoiceDate",
+      "placeholder": "YYYY-MM-DD",
+      "role": "textbox",
+      "selector": "#invoice-date",
+      "tag": "input"
+    },
+    {
+      "label": "报销金额",
+      "name": "amount",
+      "placeholder": "例如 1280.50",
+      "role": "textbox",
+      "selector": "#expense-amount",
+      "tag": "input"
+    },
+    {
+      "label": "请输入费用事由说明",
+      "name": "reason",
+      "placeholder": "请输入费用事由说明",
+      "role": "textbox",
+      "selector": "#expense-reason",
+      "tag": "input"
+    },
+    {
+      "role": "button",
+      "selector": "#submit-btn",
+      "tag": "button",
+      "text": "提交报销单"
+    },
+    {
+      "role": "button",
+      "selector": "#reset-btn",
+      "tag": "button",
+      "text": "清空重填"
+    }
+  ],
+  "title": "内网 OA · 费用报销申请单",
+  "url": "http://127.0.0.1:18765/oa/expense-form"
+}

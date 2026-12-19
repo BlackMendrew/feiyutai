@@ -19,8 +19,19 @@
 const OA_URL = 'https://oa.example.com/*';
 
 function parseFields(text) {
-  const code = text.match(/单据编号[:：]\s*([A-Z0-9-]+)/)?.[1] || '';
-  const amount = text.match(/金额(?:[（(]?\s*小写\s*[)）]?)?[:：]?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)/)?.[1] || '';
+  // 兼容 Windows WinRT OCR：全角符号（．/：）归一化、清除中文/数字间多余横向空格
+  const compact = text
+    .replace(/．/g, '.')
+    .replace(/：/g, ':')
+    .replace(/[ \t]+/g, '');
+  const code =
+    compact.match(/单据编号:?([A-Z0-9-]+)/)?.[1] ||
+    (compact.includes('单据编号') ? compact.match(/\b([A-Z]{2,5}-\d{4,})\b/)?.[1] : '') ||
+    '';
+  const amount =
+    compact.match(/金额(?:\(?小写\)?)?:?[¥￥]?(\d+(?:\.\d{1,2})?)/)?.[1] ||
+    compact.match(/[¥￥](\d+(?:\.\d{1,2})?)/)?.[1] ||
+    '';
   return { code, amount };
 }
 

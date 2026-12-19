@@ -1,0 +1,25 @@
+{
+  "id": "com.example.demo-invoice-oa-filler",
+  "name": "电子发票识别填报 OA（联调演示）",
+  "version": "1.0.0",
+  "author": "feiyutai-team",
+  "description": "搭配本地模拟内网 OA（127.0.0.1:18765/oa/*），框选发票截图调用系统原生 OCR 识别字段，语义定位填表确认提交并回读回执单号。",
+  "apiVersion": 1,
+  "minHostVersion": "0.5.0",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "entry": {
+    "logic": "tool.js",
+    "view": null
+  },
+  "permissions": [
+    "screen:capture",
+    "ocr:recognize",
+    "browser:interact:http://127.0.0.1:18765/oa/*",
+    "storage:kv"
+  ],
+  "triggers": [],
+  "requires": []
+}

@@ -213,7 +213,14 @@ pub fn read_excel_or_csv(path: &Path, sheet_filter: Option<&str>) -> Result<Vec<
             .headers()
             .map_err(|e| FeiyuError::new("HOST_INTERNAL_ERROR", e.to_string(), "Failed to read CSV headers."))?
             .iter()
-            .map(String::from)
+            .enumerate()
+            .map(|(i, h)| {
+                if i == 0 {
+                    h.trim_start_matches('\u{feff}').to_string()
+                } else {
+                    h.to_string()
+                }
+            })
             .collect();
 
         let mut rows = Vec::new();
@@ -356,5 +363,20 @@ mod tests {
         assert_eq!(parsed[0].rows[0].get("amount"), Some(&json!(128.5)));
 
         let _ = fs::remove_file(&xlsx_path);
+    }
+
+    #[test]
+    fn strips_utf8_bom_from_csv_first_header() {
+        let tmp = std::env::temp_dir();
+        let csv_path = tmp.join("feiyutai_test_bom.csv");
+        fs::write(&csv_path, "\u{feff}orderNo,amount\nORD-1,99.5\n").unwrap();
+
+        let parsed = read_excel_or_csv(&csv_path, None).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].headers, vec!["orderNo", "amount"]);
+        assert_eq!(parsed[0].rows[0].get("orderNo"), Some(&json!("ORD-1")));
+        assert_eq!(parsed[0].rows[0].get("amount"), Some(&json!("99.5")));
+
+        let _ = fs::remove_file(&csv_path);
     }
 }

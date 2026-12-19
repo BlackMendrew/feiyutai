@@ -948,7 +948,7 @@ fn is_allowed_tool_navigation(url: &tauri::Url, allowed_tool_id: &str) -> bool {
 }
 
 #[tauri::command]
-fn launch_tool(
+async fn launch_tool(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, HostState>,
@@ -1565,7 +1565,11 @@ pub fn run() {
                     if shortcut == &kill_shortcut {
                         execute_kill_switch(app);
                     } else {
-                        handle_tool_hotkey_pressed(app, shortcut);
+                        let app_clone = app.clone();
+                        let sc = *shortcut;
+                        tauri::async_runtime::spawn_blocking(move || {
+                            handle_tool_hotkey_pressed(&app_clone, &sc);
+                        });
                     }
                 })
                 .build(),

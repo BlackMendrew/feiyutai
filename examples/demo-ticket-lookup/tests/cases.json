@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "name": "hotkey trigger extracts TKT-1001 from clipboard, calls secret-protected API, and opens window",
+      "trigger": "onQuickLookup",
+      "input": {},
+      "fixtures": {
+        "clipboard.read": { "text": "客户催办工单 TKT-1001，麻烦看下最新进展" },
+        "http.request": {
+          "status": 200,
+          "ok": true,
+          "headers": {},
+          "data": {
+            "ticketId": "TKT-1001",
+            "title": "财务部报销审批流卡在部门主管节点",
+            "customer": "华东大区 · 财务共享中心",
+            "priority": "P1 - 紧急",
+            "status": "处理中（已定位权限配置差异）",
+            "assignee": "李明（企业应用组）",
+            "slaDeadline": "2026-12-19 18:00"
+          },
+          "text": ""
+        }
+      },
+      "expect": {
+        "found": true,
+        "statusCode": 200
+      },
+      "expectCalls": ["clipboard.read", "http.request", "storage.set", "ui.openWindow", "ui.toast"]
+    },
+    {
+      "name": "handles missing ticket ID in clipboard gracefully",
+      "trigger": "onQuickLookup",
+      "input": {},
+      "fixtures": {
+        "clipboard.read": { "text": "这是一段不含工单号的普通文本" }
+      },
+      "expect": {
+        "found": false
+      },
+      "expectCalls": ["clipboard.read", "ui.openWindow", "ui.toast"]
+    },
+    {
+      "name": "copies formatted followup message from cached ticket lookup",
+      "action": "copyFollowup",
+      "input": {},
+      "fixtures": {
+        "storage.get": {
+          "value": {
+            "ticketId": "TKT-1001",
+            "title": "财务部报销审批流卡在部门主管节点",
+            "status": "处理中",
+            "assignee": "李明",
+            "slaDeadline": "2026-12-19 18:00"
+          }
+        }
+      },
+      "expect": {
+        "copied": true
+      },
+      "expectCalls": ["storage.get", "clipboard.write", "ui.toast"]
+    }
+  ]
+}
