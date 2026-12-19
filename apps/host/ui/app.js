@@ -32,13 +32,69 @@
       document.querySelectorAll('.fy-tab').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       const name = tab.dataset.tab;
-      ['tools', 'trust', 'secrets'].forEach((s) => {
+      ['tools', 'extension', 'trust', 'secrets'].forEach((s) => {
         document.getElementById(`tab-${s}`).style.display = s === name ? 'block' : 'none';
       });
       if (name === 'tools') refreshTools();
+      if (name === 'extension') refreshExtensionStatus();
       if (name === 'trust') refreshTrust();
       if (name === 'secrets') refreshSecrets();
     });
+  });
+
+  async function refreshExtensionStatus() {
+    try {
+      const st = await invoke('get_extension_status');
+      const topBadge = document.getElementById('ext-topbar-badge');
+      const badge = document.getElementById('ext-status-badge');
+      const meta = document.getElementById('ext-detail-meta');
+
+      if (st.connected) {
+        topBadge.className = 'fy-badge fy-badge-green';
+        topBadge.textContent = `浏览器扩展：已连接 v${st.extensionVersion || st.expectedVersion}`;
+        badge.className = 'fy-badge fy-badge-green';
+        badge.textContent = `已连接 (v${st.extensionVersion || st.expectedVersion})`;
+      } else {
+        topBadge.className = 'fy-badge fy-badge-red';
+        topBadge.textContent = '浏览器扩展：未连接';
+        badge.className = 'fy-badge fy-badge-red';
+        badge.textContent = '未连接';
+      }
+      meta.textContent = `固定扩展 ID：${st.extensionId} · 本地目录：${st.extensionDir} · Native Messaging：${st.nmRegistered ? '已自动注册' : '待注册'}`;
+    } catch (e) {
+      // ignore if outside host
+    }
+  }
+
+  document.getElementById('btn-refresh-ext')?.addEventListener('click', async () => {
+    await refreshExtensionStatus();
+    toast('info', '已刷新扩展连接状态');
+  });
+
+  document.getElementById('btn-open-ext-dir')?.addEventListener('click', async () => {
+    try {
+      await invoke('open_extension_dir');
+    } catch (e) {
+      toast('error', `打开目录失败: ${e}`);
+    }
+  });
+
+  document.getElementById('btn-copy-edge-url')?.addEventListener('click', async () => {
+    try {
+      await invoke('copy_text_main', { text: 'edge://extensions' });
+      toast('success', '已复制 edge://extensions，请粘贴到 Edge 地址栏打开');
+    } catch (e) {
+      toast('error', `复制失败: ${e}`);
+    }
+  });
+
+  document.getElementById('btn-copy-chrome-url')?.addEventListener('click', async () => {
+    try {
+      await invoke('copy_text_main', { text: 'chrome://extensions' });
+      toast('success', '已复制 chrome://extensions，请粘贴到 Chrome 地址栏打开');
+    } catch (e) {
+      toast('error', `复制失败: ${e}`);
+    }
   });
 
   function riskBadge(risk) {
@@ -406,6 +462,8 @@
       document.getElementById('host-meta').textContent = '宿主状态未知（请通过肥鱼台桌面端运行）';
     }
     refreshTools();
+    refreshExtensionStatus();
+    setInterval(refreshExtensionStatus, 5000);
   }
 
   init();

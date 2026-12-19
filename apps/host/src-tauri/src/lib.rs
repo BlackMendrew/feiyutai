@@ -1,3 +1,4 @@
+mod browser_bridge;
 mod bundle_manager;
 mod db;
 mod diagnostics;
@@ -5,10 +6,15 @@ mod fs_excel;
 mod http_proxy;
 mod secrets;
 
+use browser_bridge::{
+    bridge_ipc_address, deploy_extension_and_register_nm_host, BrowserBridge, ExtensionStatus,
+};
 use bundle_manager::{inspect_bundle_for_import, install_verified_bundle, BundleImportPreview};
 use chrono::Utc;
 use db::{HostDb, InstalledToolRecord, SecretBindingRecord};
-use diagnostics::{build_diagnostic_markdown, sanitize_json_for_trace, DiagnosticsStore, IpcTraceEntry};
+use diagnostics::{
+    build_diagnostic_markdown, sanitize_json_for_trace, DiagnosticsStore, IpcTraceEntry,
+};
 use feiyu_bundle::TrustedAuthorKey;
 use feiyu_contract::{FeiyuError, API_VERSION_V1};
 use fs_excel::{
@@ -23,15 +29,19 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::http::{header::CONTENT_TYPE, Response, StatusCode};
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 const FEIYU_CSS: &str = include_str!("../../ui/feiyu.css");
 const TOOL_SHELL_HTML: &str = include_str!("../../ui/tool-shell.html");
 const TOOL_SHELL_JS: &str = include_str!("../../ui/tool-shell.js");
+const KILL_SWITCH_WINDOW_LABEL: &str = "kill-switch";
 
 /// Initialization script injected into every tool WebView (all frames) to enforce
 /// storage isolation by blocking browser-native storage APIs (Section 10.2).
@@ -74,6 +84,9 @@ pub struct HostState {
     pub file_handles: FileHandleRegistry,
     pub diagnostics: DiagnosticsStore,
     pub secret_backend: Arc<dyn SecretBackend>,
+    pub browser_bridge: BrowserBridge,
+    pub active_tokens: Mutex<HashMap<String, Vec<CancellationToken>>>,
+    pub active_automation_count: AtomicUsize,
 }
 
 #[derive(Debug, Serialize)]
@@ -101,6 +114,201 @@ fn ensure_main_window(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+// --- Kill Switch & Floating Capsule Management ---
+
+fn show_kill_switch_capsule(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window(KILL_SWITCH_WINDOW_LABEL) {
+        let _ = win.show();
+        return;
+    }
+    let _ = WebviewWindowBuilder::new(
+        app,
+        KILL_SWITCH_WINDOW_LABEL,
+        WebviewUrl::App("kill-switch.html".into()),
+    )
+    .title("肥鱼台急停")
+    .inner_size(310.0, 56.0)
+    .resizable(false)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .position(24.0, 24.0)
+    .build();
+}
+
+fn hide_kill_switch_capsule(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window(KILL_SWITCH_WINDOW_LABEL) {
+        let _ = win.close();
+    }
+}
+
+struct AutomationGuard {
+    app: AppHandle,
+}
+
+impl AutomationGuard {
+    fn enter(app: &AppHandle, state: &HostState) -> Self {
+        let prev = state.active_automation_count.fetch_add(1, Ordering::SeqCst);
+        if prev == 0 {
+            show_kill_switch_capsule(app);
+        }
+        Self { app: app.clone() }
+    }
+}
+
+impl Drop for AutomationGuard {
+    fn drop(&mut self) {
+        if let Some(state) = self.app.try_state::<HostState>() {
+            let prev = state.active_automation_count.fetch_sub(1, Ordering::SeqCst);
+            if prev <= 1 {
+                hide_kill_switch_capsule(&self.app);
+            }
+        }
+    }
+}
+
+pub fn execute_kill_switch(app: &AppHandle) {
+    if let Some(state) = app.try_state::<HostState>() {
+        if let Ok(mut map) = state.active_tokens.lock() {
+            for (_, tokens) in map.drain() {
+                for tok in tokens {
+                    tok.cancel();
+                }
+            }
+        }
+        state.browser_bridge.send_cancel();
+        state.active_automation_count.store(0, Ordering::SeqCst);
+    }
+
+    hide_kill_switch_capsule(app);
+
+    let tool_labels: Vec<String> = app
+        .webview_windows()
+        .keys()
+        .filter(|lbl| lbl.starts_with("tool-"))
+        .cloned()
+        .collect();
+    for label in tool_labels {
+        if let Some(win) = app.get_webview_window(&label) {
+            let _ = win.destroy();
+        }
+    }
+}
+
+fn register_token(state: &HostState, label: &str) -> CancellationToken {
+    let token = CancellationToken::new();
+    if let Ok(mut map) = state.active_tokens.lock() {
+        map.entry(label.to_string()).or_default().push(token.clone());
+    }
+    token
+}
+
+fn unregister_token(state: &HostState, label: &str, token: &CancellationToken) {
+    if let Ok(mut map) = state.active_tokens.lock() {
+        if let Some(list) = map.get_mut(label) {
+            list.retain(|t| !std::ptr::eq(t as *const _, token as *const _) && !t.is_cancelled());
+            if list.is_empty() {
+                map.remove(label);
+            }
+        }
+    }
+}
+
+fn pattern_covered_by_permission(req: &str, allowed_pat: &str) -> bool {
+    let req_is_wild = req.ends_with('*');
+    let allowed_is_wild = allowed_pat.ends_with('*');
+
+    // Never allow wildcard amplification when only an exact URL permission was granted
+    if req_is_wild && !allowed_is_wild {
+        return false;
+    }
+
+    let req_base = req.strip_suffix('*').unwrap_or(req);
+    let allowed_base = allowed_pat.strip_suffix('*').unwrap_or(allowed_pat);
+    if req_base.contains('*') || allowed_base.contains('*') {
+        return false;
+    }
+
+    let (Ok(req_url), Ok(allowed_url)) = (tauri::Url::parse(req_base), tauri::Url::parse(allowed_base))
+    else {
+        return false;
+    };
+
+    if req_url.scheme() != allowed_url.scheme() {
+        return false;
+    }
+    if req_url.host_str().map(|s| s.to_ascii_lowercase())
+        != allowed_url.host_str().map(|s| s.to_ascii_lowercase())
+    {
+        return false;
+    }
+    if req_url.port_or_known_default() != allowed_url.port_or_known_default() {
+        return false;
+    }
+    if !req_url.username().is_empty()
+        || req_url.password().is_some()
+        || !allowed_url.username().is_empty()
+        || allowed_url.password().is_some()
+    {
+        return false;
+    }
+
+    if !allowed_is_wild {
+        return req_url.path() == allowed_url.path() && req_url.query() == allowed_url.query();
+    }
+
+    // Prefix wildcard match with strict '/' path boundary (prevents /app* or /app/* matching /apple)
+    let allowed_path = allowed_url.path();
+    let req_path = req_url.path();
+    if allowed_path.ends_with('/') {
+        req_path.starts_with(allowed_path)
+    } else {
+        req_path == allowed_path || req_path.starts_with(&format!("{allowed_path}/"))
+    }
+}
+
+fn browser_pattern_allowed(
+    granted_permissions: &HashSet<String>,
+    requested_pattern: &str,
+) -> Result<(), FeiyuError> {
+    let req = requested_pattern.trim();
+    if req.is_empty() {
+        return Err(FeiyuError::new(
+            "INVALID_ARGUMENT",
+            "browser.* requires a non-empty 'urlPattern'",
+            "Pass { urlPattern } matching manifest.json.",
+        ));
+    }
+
+    let stripped = req.strip_suffix('*').unwrap_or(req);
+    if stripped.contains('*') {
+        return Err(FeiyuError::new(
+            "INVALID_ARGUMENT",
+            format!("Invalid wildcard in urlPattern '{req}'"),
+            "Only a trailing '*' is permitted in urlPattern.",
+        ));
+    }
+
+    let allowed = granted_permissions.iter().any(|perm| {
+        if let Some(allowed_pat) = perm.strip_prefix("browser:interact:") {
+            pattern_covered_by_permission(req, allowed_pat)
+        } else {
+            false
+        }
+    });
+
+    if allowed {
+        Ok(())
+    } else {
+        Err(FeiyuError::new(
+            "PERMISSION_DENIED",
+            format!("Tool is not authorized for browser interaction on '{req}'"),
+            format!("Declare 'browser:interact:{req}' in manifest.json and approve it during import."),
+        )
+        .with_fix_command("fyt check --fix"))
+    }
+}
+
 // --- Main Host Dashboard Commands ---
 
 #[tauri::command]
@@ -111,6 +319,62 @@ fn host_info() -> HostInfo {
         os: std::env::consts::OS,
         arch: std::env::consts::ARCH,
     }
+}
+
+#[tauri::command]
+fn get_extension_status(
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+) -> Result<ExtensionStatus, String> {
+    ensure_main_window(&window)?;
+    Ok(state.browser_bridge.status())
+}
+
+#[tauri::command]
+fn open_extension_dir(
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+) -> Result<(), String> {
+    ensure_main_window(&window)?;
+    let dir = state.browser_bridge.status().extension_dir;
+    #[cfg(target_os = "windows")]
+    {
+        // explorer.exe routinely exits with status code 1 even on success; only check spawn.
+        Command::new("explorer")
+            .arg(&dir)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        #[cfg(target_os = "macos")]
+        let status = Command::new("open").arg(&dir).status();
+        #[cfg(not(target_os = "macos"))]
+        let status = Command::new("xdg-open").arg(&dir).status();
+
+        match status {
+            Ok(s) if s.success() => Ok(()),
+            Ok(s) => Err(format!("Failed to open directory (status {s})")),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+}
+
+#[tauri::command]
+fn copy_text_main(window: WebviewWindow, text: String) -> Result<(), String> {
+    ensure_main_window(&window)?;
+    let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    cb.set_text(text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn trigger_kill_switch(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    if window.label() != "main" && window.label() != KILL_SWITCH_WINDOW_LABEL {
+        return Err("Unauthorized window for trigger_kill_switch".to_string());
+    }
+    execute_kill_switch(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -339,6 +603,13 @@ fn launch_tool(
     tool_win.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
             if let Some(st) = app_for_close.try_state::<HostState>() {
+                if let Ok(mut toks) = st.active_tokens.lock() {
+                    if let Some(list) = toks.remove(&label_for_close) {
+                        for t in list {
+                            t.cancel();
+                        }
+                    }
+                }
                 let removed_tool_id = if let Ok(mut map) = st.window_contexts.lock() {
                     let removed = map.remove(&label_for_close).map(|c| c.tool_id);
                     if let Some(ref tid) = removed {
@@ -420,6 +691,7 @@ fn open_external_url_os(url: &str) -> Result<(), FeiyuError> {
 
 #[tauri::command]
 async fn feiyu_invoke(
+    app: AppHandle,
     window: WebviewWindow,
     state: State<'_, HostState>,
     request: InvokeRequest,
@@ -445,16 +717,21 @@ async fn feiyu_invoke(
 
     let api_name = format!("{}.{}", request.module, request.method);
     let params_summary = sanitize_json_for_trace(&request.params);
+    let token = register_token(&state, &label);
 
     let result = dispatch_capability(
+        &app,
         &window,
         &ctx,
         &state,
+        &token,
         &request.module,
         &request.method,
         request.params,
     )
     .await;
+
+    unregister_token(&state, &label, &token);
 
     state.diagnostics.record(
         &label,
@@ -471,10 +748,13 @@ async fn feiyu_invoke(
     result
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn dispatch_capability(
+    app: &AppHandle,
     window: &WebviewWindow,
     ctx: &VerifiedToolContext,
     state: &HostState,
+    cancel_token: &CancellationToken,
     module: &str,
     method: &str,
     params: Value,
@@ -598,18 +878,58 @@ async fn dispatch_capability(
             }
         }
 
-        // --- http (Red, prefix allowlist + host secret injection + response redaction) ---
+        // --- http (Red, prefix allowlist + host secret injection + response redaction + Kill Switch) ---
         ("http", "request") => {
             let req_params: HttpRequestParams = serde_json::from_value(params).map_err(|e| {
                 FeiyuError::new("INVALID_ARGUMENT", format!("Invalid http.request params: {e}"), "Pass { url, method?, headers?, query?, body? }.")
             })?;
-            execute_http_request(
-                req_params,
-                &ctx.granted_permissions,
-                &state.db,
-                state.secret_backend.as_ref(),
-            )
-            .await
+            tokio::select! {
+                _ = cancel_token.cancelled() => {
+                    Err(FeiyuError::new(
+                        "EXECUTION_CANCELLED",
+                        "HTTP request aborted by Kill Switch (CmdOrCtrl+Alt+.)",
+                        "任务已被用户通过全局急停中止。",
+                    ))
+                }
+                res = execute_http_request(
+                    req_params,
+                    &ctx.granted_permissions,
+                    &state.db,
+                    state.secret_backend.as_ref(),
+                ) => res,
+            }
+        }
+
+        // --- browser (Red, MV3 extension semantic automation + Kill Switch floating capsule) ---
+        ("browser", "fill" | "click" | "read" | "snapshot" | "waitFor") => {
+            let url_pattern = params["urlPattern"].as_str().ok_or_else(|| {
+                FeiyuError::new(
+                    "INVALID_ARGUMENT",
+                    format!("browser.{method} requires string 'urlPattern'"),
+                    "Pass { urlPattern } matching manifest.json.",
+                )
+            })?;
+            browser_pattern_allowed(&ctx.granted_permissions, url_pattern)?;
+
+            let timeout_ms = params
+                .get("timeoutMs")
+                .and_then(Value::as_u64)
+                .unwrap_or(15_000);
+            let mut forward_params = params.clone();
+            if let Some(obj) = forward_params.as_object_mut() {
+                obj.insert("toolName".to_string(), json!(ctx.tool_name));
+            }
+
+            let _guard = AutomationGuard::enter(app, state);
+            state
+                .browser_bridge
+                .call_with_cancel(
+                    &format!("browser.{method}"),
+                    forward_params,
+                    cancel_token,
+                    timeout_ms,
+                )
+                .await
         }
 
         // --- sys (Green) ---
@@ -628,8 +948,8 @@ async fn dispatch_capability(
 
         _ => Err(FeiyuError::new(
             "HOST_INTERNAL_ERROR",
-            format!("Capability '{module}.{method}' is scheduled for Phase 3/4"),
-            "Phase 2 implements fs, storage, clipboard, http, secret, sys, and declarative UI.",
+            format!("Capability '{module}.{method}' is scheduled for Phase 4"),
+            "Phase 3 implements fs, storage, clipboard, http, secret, sys, browser, and Kill Switch.",
         )),
     }
 }
@@ -795,8 +1115,28 @@ fn handle_feiyu_protocol(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let kill_shortcut = {
+        #[cfg(target_os = "macos")]
+        {
+            Shortcut::new(Some(Modifiers::SUPER | Modifiers::ALT), Code::Period)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Period)
+        }
+    };
+
     tauri::Builder::default()
-        .setup(|app| {
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(move |app, shortcut, event| {
+                    if shortcut == &kill_shortcut && event.state() == ShortcutState::Pressed {
+                        execute_kill_switch(app);
+                    }
+                })
+                .build(),
+        )
+        .setup(move |app| {
             let data_dir = app
                 .path()
                 .app_data_dir()
@@ -804,6 +1144,14 @@ pub fn run() {
             let db_path = data_dir.join("feiyutai.db");
             let tools_root = data_dir.join("tools");
             fs::create_dir_all(&tools_root)?;
+
+            let (ext_dir, nm_ok) = deploy_extension_and_register_nm_host()
+                .unwrap_or_else(|_| (browser_bridge::fixed_extension_dir(), false));
+            let browser_bridge = BrowserBridge::new(ext_dir, nm_ok);
+            let _ = browser_bridge.persist_auth_token();
+            browser_bridge.start_server(bridge_ipc_address());
+
+            let _ = app.global_shortcut().register(kill_shortcut);
 
             let db = Arc::new(HostDb::open(&db_path).expect("failed to initialize HostDb"));
             app.manage(HostState {
@@ -813,6 +1161,9 @@ pub fn run() {
                 file_handles: FileHandleRegistry::default(),
                 diagnostics: DiagnosticsStore::default(),
                 secret_backend: Arc::new(OsKeyringBackend),
+                browser_bridge,
+                active_tokens: Mutex::new(HashMap::new()),
+                active_automation_count: AtomicUsize::new(0),
             });
             Ok(())
         })
@@ -838,6 +1189,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             host_info,
+            get_extension_status,
+            open_extension_dir,
+            copy_text_main,
+            trigger_kill_switch,
             pick_fyt_file,
             pick_trust_file,
             inspect_bundle,
@@ -860,6 +1215,37 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validates_browser_interact_url_pattern_allowlist() {
+        let scheme = "https";
+        let host = ["oa", "example", "com"].join(".");
+        let wild = ["*", "example", "com"].join(".");
+        let base = format!("{scheme}://{host}");
+
+        // 1. Prefix wildcard permission with strict '/' path boundary
+        let allowed_pat = format!("{base}/app*");
+        let mut granted = HashSet::new();
+        granted.insert(format!("browser:interact:{allowed_pat}"));
+
+        assert!(browser_pattern_allowed(&granted, &allowed_pat).is_ok());
+        assert!(browser_pattern_allowed(&granted, &format!("{base}/app/new")).is_ok());
+        assert!(browser_pattern_allowed(&granted, &format!("{base}/app/*")).is_ok());
+        assert!(browser_pattern_allowed(&granted, &format!("{base}/apple")).is_err());
+        assert!(browser_pattern_allowed(&granted, &format!("{base}/apple/*")).is_err());
+        assert!(browser_pattern_allowed(&granted, &format!("{base}/admin/*")).is_err());
+        assert!(browser_pattern_allowed(&granted, &format!("{base}.other/app/*")).is_err());
+        assert!(browser_pattern_allowed(&granted, &format!("{scheme}://{wild}/app/*")).is_err());
+
+        // 2. Exact URL permission (no '*') MUST reject wildcard amplification
+        let mut exact_granted = HashSet::new();
+        let exact_url = format!("{base}/app");
+        exact_granted.insert(format!("browser:interact:{exact_url}"));
+        assert!(browser_pattern_allowed(&exact_granted, &exact_url).is_ok());
+        assert!(browser_pattern_allowed(&exact_granted, &format!("{base}/app*")).is_err());
+        assert!(browser_pattern_allowed(&exact_granted, &format!("{base}/app/*")).is_err());
+        assert!(browser_pattern_allowed(&exact_granted, &format!("{base}/app/sub")).is_err());
+    }
 
     #[test]
     fn enforces_cross_tool_isolation_in_navigation_and_protocol() {

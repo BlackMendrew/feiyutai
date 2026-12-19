@@ -8,9 +8,11 @@ use regex::Regex;
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::fs;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::mpsc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const HEADLESS_RUNNER_JS: &str = include_str!("../runtime/headless_runner.mjs");
 
@@ -76,6 +78,29 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Inspect interactive elements on an open browser tab via Feiyutai Host bridge
+    Inspect {
+        /// Target URL or URL pattern of an open browser tab
+        url: String,
+        /// Save snapshot as a reusable fixture JSON file
+        #[arg(long)]
+        save: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Record user clicks and inputs on an open browser tab as semantic steps
+    Record {
+        /// Target URL or URL pattern of an open browser tab
+        url: String,
+        /// Save recorded steps JSON to a file
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Maximum recording duration in seconds (press Enter early to stop)
+        #[arg(long, default_value_t = 30)]
+        duration: u64,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -128,6 +153,13 @@ fn run() -> Result<ExitCode> {
             skip_test,
             json,
         } => cmd_pack(&path, &key, out.as_deref(), skip_test, json),
+        Commands::Inspect { url, save, json } => cmd_inspect(&url, save.as_deref(), json),
+        Commands::Record {
+            url,
+            out,
+            duration,
+            json,
+        } => cmd_record(&url, out.as_deref(), duration, json),
     }
 }
 
@@ -871,6 +903,246 @@ fn cmd_pack(
             envelope.files.len(),
             envelope.fingerprint
         );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn feiyutai_user_root() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        let base = std::env::var("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| std::env::temp_dir());
+        base.join("Feiyutai")
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| std::env::temp_dir());
+        home.join("Library")
+            .join("Application Support")
+            .join("Feiyutai")
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        let home = std::env::var("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| std::env::temp_dir());
+        home.join(".local").join("share").join("feiyutai")
+    }
+}
+
+fn bridge_ipc_address() -> String {
+    #[cfg(unix)]
+    {
+        feiyutai_user_root()
+            .join("bridge.sock")
+            .display()
+            .to_string()
+    }
+    #[cfg(windows)]
+    {
+        let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".to_string());
+        let safe_user: String = user
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .collect();
+        format!(r"\\.\pipe\feiyutai-bridge-{safe_user}")
+    }
+}
+
+fn read_bridge_token() -> Result<String> {
+    let token_path = feiyutai_user_root().join("bridge.token");
+    let token = fs::read_to_string(&token_path).with_context(|| {
+        format!(
+            "无法读取肥鱼台宿主桥接凭据 ({})。请先启动肥鱼台桌面端应用。",
+            token_path.display()
+        )
+    })?;
+    Ok(token.trim().to_string())
+}
+
+fn call_host_bridge(action: &str, params: serde_json::Value) -> Result<serde_json::Value> {
+    let addr = bridge_ipc_address();
+    let token = read_bridge_token()?;
+    let hello = serde_json::json!({ "role": "cli", "token": token });
+    let req = serde_json::json!({ "action": action, "params": params });
+    let payload = format!("{hello}\n{req}\n");
+
+    #[cfg(unix)]
+    let response_line = {
+        use std::os::unix::net::UnixStream;
+        let mut stream = UnixStream::connect(&addr).with_context(|| {
+            format!("无法连接到肥鱼台宿主本地桥接通道 ({addr})。请先启动肥鱼台桌面端应用。")
+        })?;
+        stream.set_read_timeout(Some(Duration::from_secs(25)))?;
+        stream.write_all(payload.as_bytes())?;
+        stream.flush()?;
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        line
+    };
+
+    #[cfg(windows)]
+    let response_line = {
+        let mut pipe = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&addr)
+            .with_context(|| {
+                format!("无法连接到肥鱼台宿主本地桥接通道 ({addr})。请先启动肥鱼台桌面端应用。")
+            })?;
+        pipe.write_all(payload.as_bytes())?;
+        pipe.flush()?;
+        let mut reader = BufReader::new(pipe);
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        line
+    };
+
+    if response_line.trim().is_empty() {
+        bail!("肥鱼台宿主桥接通道返回空响应。");
+    }
+    let val: serde_json::Value = serde_json::from_str(response_line.trim())?;
+    Ok(val)
+}
+
+fn normalize_url_pattern(url: &str) -> String {
+    let trimmed = url.trim();
+    if trimmed.ends_with('*') {
+        trimmed.to_string()
+    } else if trimmed.ends_with('/') {
+        format!("{trimmed}*")
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn cmd_inspect(url: &str, save: Option<&Path>, json: bool) -> Result<ExitCode> {
+    let pattern = normalize_url_pattern(url);
+    let resp = call_host_bridge(
+        "browser.snapshot",
+        serde_json::json!({ "urlPattern": pattern, "toolName": "fyt inspect" }),
+    )?;
+
+    if !resp["ok"].as_bool().unwrap_or(false) {
+        if json {
+            println!("{}", serde_json::to_string_pretty(&resp)?);
+        } else {
+            let code = resp["error"]["code"].as_str().unwrap_or("UNKNOWN");
+            let msg = resp["error"]["message"].as_str().unwrap_or("inspect failed");
+            let hint = resp["error"]["hint"].as_str().unwrap_or("");
+            eprintln!("fyt inspect failed [{code}]: {msg}");
+            if !hint.is_empty() {
+                eprintln!("  hint: {hint}");
+            }
+        }
+        return Ok(ExitCode::from(4));
+    }
+
+    let data = &resp["data"];
+    if let Some(save_path) = save {
+        if let Some(parent) = save_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)?;
+            }
+        }
+        fs::write(save_path, serde_json::to_string_pretty(data)? + "\n")?;
+    }
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(data)?);
+    } else {
+        let page_title = data["title"].as_str().unwrap_or("(untitled)");
+        let page_url = data["url"].as_str().unwrap_or(url);
+        let elements = data["elements"].as_array().cloned().unwrap_or_default();
+        println!("Page: {page_title} ({page_url})");
+        println!("Interactive elements ({}):", elements.len());
+        for (i, el) in elements.iter().enumerate() {
+            let tag = el["tag"].as_str().unwrap_or("*");
+            let role = el["role"].as_str().unwrap_or("");
+            let label = el["label"].as_str().unwrap_or("");
+            let text = el["text"].as_str().unwrap_or("");
+            let sel = el["selector"].as_str().unwrap_or("");
+            println!(
+                "  [{i}] <{tag}> role={role:?} label={label:?} text={text:?} selector={sel}"
+            );
+        }
+        if let Some(save_path) = save {
+            println!("Saved snapshot fixture -> {}", save_path.display());
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_record(url: &str, out: Option<&Path>, duration: u64, json: bool) -> Result<ExitCode> {
+    let pattern = normalize_url_pattern(url);
+    let start_resp = call_host_bridge(
+        "browser.recordStart",
+        serde_json::json!({ "urlPattern": pattern, "toolName": "fyt record" }),
+    )?;
+    if !start_resp["ok"].as_bool().unwrap_or(false) {
+        if json {
+            println!("{}", serde_json::to_string_pretty(&start_resp)?);
+        } else {
+            let code = start_resp["error"]["code"].as_str().unwrap_or("UNKNOWN");
+            let msg = start_resp["error"]["message"].as_str().unwrap_or("recordStart failed");
+            eprintln!("fyt record failed [{code}]: {msg}");
+        }
+        return Ok(ExitCode::from(4));
+    }
+
+    if !json {
+        eprintln!(
+            "Recording browser interactions on '{pattern}' (press Enter to stop, or auto-stop in {duration}s)..."
+        );
+    }
+    let (tx, rx) = mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let mut buf = String::new();
+        let _ = std::io::stdin().read_line(&mut buf);
+        let _ = tx.send(());
+    });
+    let _ = rx.recv_timeout(Duration::from_secs(duration.max(1)));
+
+    let stop_resp = call_host_bridge(
+        "browser.recordStop",
+        serde_json::json!({ "urlPattern": pattern, "toolName": "fyt record" }),
+    )?;
+    if !stop_resp["ok"].as_bool().unwrap_or(false) {
+        if json {
+            println!("{}", serde_json::to_string_pretty(&stop_resp)?);
+        } else {
+            let code = stop_resp["error"]["code"].as_str().unwrap_or("UNKNOWN");
+            let msg = stop_resp["error"]["message"].as_str().unwrap_or("recordStop failed");
+            eprintln!("fyt record stop failed [{code}]: {msg}");
+        }
+        return Ok(ExitCode::from(4));
+    }
+
+    let data = &stop_resp["data"];
+    if let Some(out_path) = out {
+        if let Some(parent) = out_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)?;
+            }
+        }
+        fs::write(out_path, serde_json::to_string_pretty(data)? + "\n")?;
+    }
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(data)?);
+    } else {
+        let steps = data["steps"].as_array().cloned().unwrap_or_default();
+        println!("Recorded {} semantic steps:", steps.len());
+        for (i, step) in steps.iter().enumerate() {
+            println!("  {}. {}", i + 1, step);
+        }
+        if let Some(out_path) = out {
+            println!("Saved recorded steps -> {}", out_path.display());
+        }
     }
     Ok(ExitCode::SUCCESS)
 }

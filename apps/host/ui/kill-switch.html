@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>肥鱼台急停条</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #991b1b;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      user-select: none;
+    }
+    .label { font-weight: 600; white-space: nowrap; }
+    button {
+      background: #ffffff;
+      color: #991b1b;
+      border: none;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #fee2e2; }
+  </style>
+</head>
+<body>
+  <span class="label">自动化运行中 · Alt+. 急停</span>
+  <button id="btn-kill" type="button">立即急停</button>
+  <script src="kill-switch.js"></script>
+</body>
+</html>

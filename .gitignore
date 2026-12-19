@@ -3,6 +3,7 @@
 **/target/
 /dist/
 **/src-tauri/gen/
+**/src-tauri/binaries/
 node_modules/
 *.log
 

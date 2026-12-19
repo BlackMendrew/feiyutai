@@ -14,18 +14,50 @@
         <p class="fy-subtitle" id="host-meta">正在初始化宿主...</p>
       </div>
       <div class="fy-row">
+        <span class="fy-badge fy-badge-red" id="ext-topbar-badge">浏览器扩展：未连接</span>
         <button class="fy-btn fy-btn-primary" id="btn-import-fyt" type="button">+ 导入工具包（.fyt）</button>
       </div>
     </div>
 
     <div class="fy-tabs">
       <button class="fy-tab active" data-tab="tools" type="button">工具箱</button>
+      <button class="fy-tab" data-tab="extension" type="button">浏览器扩展</button>
       <button class="fy-tab" data-tab="trust" type="button">团队信任库</button>
       <button class="fy-tab" data-tab="secrets" type="button">凭证保险箱</button>
     </div>
 
     <section id="tab-tools">
       <div id="tools-list"></div>
+    </section>
+
+    <section id="tab-extension" style="display:none">
+      <div class="fy-card">
+        <div class="fy-space-between">
+          <div>
+            <h3 class="fy-card-title" style="margin-bottom:4px">Edge / Chrome 浏览器扩展连接状态</h3>
+            <p class="fy-muted" id="ext-detail-meta" style="margin:0">正在检测扩展状态...</p>
+          </div>
+          <div class="fy-row">
+            <span class="fy-badge fy-badge-red" id="ext-status-badge">未连接</span>
+            <button class="fy-btn fy-btn-sm" id="btn-refresh-ext" type="button">刷新状态</button>
+          </div>
+        </div>
+        <div class="fy-row" style="margin-top:14px">
+          <button class="fy-btn fy-btn-primary" id="btn-open-ext-dir" type="button">一键打开扩展目录</button>
+          <button class="fy-btn" id="btn-copy-edge-url" type="button">复制 edge://extensions</button>
+          <button class="fy-btn" id="btn-copy-chrome-url" type="button">复制 chrome://extensions</button>
+        </div>
+      </div>
+
+      <div class="fy-card">
+        <h3 class="fy-card-title">3 步完成首次安装（免商店、升级自动热重载）</h3>
+        <ol style="margin:0;padding-left:18px;line-height:1.8">
+          <li>点击上方 <strong>「复制 edge://extensions」</strong>（或 Chrome 地址），粘贴到浏览器地址栏并回车打开扩展管理页。</li>
+          <li>打开页面中的 <strong>「开发人员模式」</strong> 开关。</li>
+          <li>点击 <strong>「加载解压缩的扩展」</strong>，选择上方 <strong>「一键打开扩展目录」</strong> 对应的 <code>browser-extension</code> 文件夹即可。加载完成后上方状态灯会自动变为绿灯；后续肥鱼台升级时扩展会自动热重载。</li>
+        </ol>
+        <p class="fy-muted" style="margin:12px 0 0">安全提示：任何网页自动化执行期间，均可随时按 <strong>Cmd/Ctrl + Alt + .</strong> 或点击屏幕右上角红色急停条立即中止。</p>
+      </div>
     </section>
 
     <section id="tab-trust" style="display:none">

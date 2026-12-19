@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "kill-switch-capsule",
+  "description": "Minimal capability for the always-on-top Kill Switch capsule window",
+  "windows": ["kill-switch"],
+  "permissions": []
+}

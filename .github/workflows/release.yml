@@ -43,6 +43,24 @@ jobs:
         working-directory: apps/host
         run: npm install
 
+      - name: Build Native Messaging Host Sidecar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --release -p feiyutai-nm-host --target ${{ matrix.rust_target }}
+          New-Item -ItemType Directory -Force -Path apps/host/src-tauri/binaries | Out-Null
+          Copy-Item "target/${{ matrix.rust_target }}/release/feiyutai-nm-host.exe" "apps/host/src-tauri/binaries/feiyutai-nm-host-${{ matrix.rust_target }}.exe"
+
+      - name: Build Native Messaging Host Sidecar (macOS Universal)
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --release -p feiyutai-nm-host --target aarch64-apple-darwin
+          cargo build --release -p feiyutai-nm-host --target x86_64-apple-darwin
+          mkdir -p apps/host/src-tauri/binaries
+          cp target/aarch64-apple-darwin/release/feiyutai-nm-host apps/host/src-tauri/binaries/feiyutai-nm-host-aarch64-apple-darwin
+          cp target/x86_64-apple-darwin/release/feiyutai-nm-host apps/host/src-tauri/binaries/feiyutai-nm-host-x86_64-apple-darwin
+          lipo -create target/aarch64-apple-darwin/release/feiyutai-nm-host target/x86_64-apple-darwin/release/feiyutai-nm-host -output apps/host/src-tauri/binaries/feiyutai-nm-host-universal-apple-darwin
+
       - name: Build Tauri Host
         uses: tauri-apps/tauri-action@v0
         env:
@@ -54,4 +72,4 @@ jobs:
           releaseBody: "Automated multi-platform build (Windows x64/ARM64 NSIS currentUser + macOS Universal DMG)."
           releaseDraft: true
           prerelease: false
-          args: --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}
+          args: --config apps/host/src-tauri/tauri.release.conf.json --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}
