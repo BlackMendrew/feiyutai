@@ -12,6 +12,7 @@
   let lastError = null;
   let actionsMap = {};
   let triggersMap = {};
+  let promotedFromHeadless = false;
   const cardBindings = [];
   const tableBindings = [];
 
@@ -288,6 +289,7 @@
         }
       },
       openWindow: async ({ state } = {}) => {
+        promotedFromHeadless = true;
         if (state && typeof state === 'object') {
           updateBoundViews('openWindow', state);
         }
@@ -645,6 +647,32 @@
       sections.forEach((sec) => {
         toolRoot.appendChild(renderComponent(sec));
       });
+
+      const triggerName = params.get('trigger');
+      const isHeadless = params.get('headless') === '1';
+      if (triggerName) {
+        const fn = triggersMap?.[triggerName];
+        try {
+          if (typeof fn !== 'function') {
+            throw {
+              code: 'INVALID_ARGUMENT',
+              message: `Trigger '${triggerName}' is not defined in tool.js`,
+              hint: 'Check triggers export in tool.js.',
+            };
+          }
+          const ctxObj = { actions: actionsMap, triggers: triggersMap };
+          const result = await fn.call(ctxObj, {}, FeiyuHost);
+          if (result && typeof result === 'object') {
+            updateBoundViews(triggerName, result);
+          }
+        } catch (trigErr) {
+          showErrorBoundary(trigErr);
+        } finally {
+          if (isHeadless && !promotedFromHeadless && invoke) {
+            await invoke('headless_trigger_done').catch(() => {});
+          }
+        }
+      }
     } catch (err) {
       document.getElementById('page-title').textContent = '工具加载失败';
       showErrorBoundary(err);

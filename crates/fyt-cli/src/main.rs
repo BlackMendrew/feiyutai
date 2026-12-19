@@ -328,6 +328,7 @@ export default {
             vec![
                 "clipboard:read".to_string(),
                 "http:request:https://oa.example.com/api/*".to_string(),
+                "trigger:hotkey".to_string(),
             ],
             r#"const API_BASE = 'https://oa.example.com/api';
 
@@ -632,8 +633,11 @@ fn run_static_check(tool_dir: &Path, fix: bool) -> Result<CheckReport> {
             inferred.insert(format!("secret:use:{}", &cap[1]));
         }
 
-        // 4. Verify declared trigger handlers exist in tool.js
+        // 4. Verify declared trigger handlers exist in tool.js and infer trigger:hotkey
         for trig in &manifest.triggers {
+            if trig.trigger_type == "hotkey" {
+                inferred.insert("trigger:hotkey".to_string());
+            }
             if !handler_exists_in_js(&js_code, &trig.handler) {
                 diagnostics.push(Diagnostic {
                     severity: "error".into(),
@@ -1196,6 +1200,11 @@ mod tests {
             .diagnostics
             .iter()
             .any(|d| d.code == "TRIGGER_HANDLER_MISSING"));
+
+        assert!(report_fix
+            .inferred_permissions
+            .iter()
+            .any(|p| p == "trigger:hotkey"));
 
         // Second check without --fix MUST still fail!
         let report_second = run_static_check(&dir, false).unwrap();

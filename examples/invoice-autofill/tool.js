@@ -1,7 +1,7 @@
 function parseInvoiceText(text) {
   const codeMatch = text.match(/发票代码[:：]?\s*(\d{10,12})/);
   const numberMatch = text.match(/发票号码[:：]?\s*(\d{8,20})/);
-  const amountMatch = text.match(/(?:价税合计|金额)[（(]?小写[)）]?[:：]?\s*[¥￥]?\s*([0-9]+(?:\.[0-9]{1,2})?)/);
+  const amountMatch = text.match(/(?:价税合计|金额)(?:[（(]?\s*小写\s*[)）]?)?[:：]?\s*[¥￥]?\s*([0-9]+(?:\.[0-9]{1,2})?)/);
   return {
     invoiceCode: codeMatch ? codeMatch[1] : '',
     invoiceNumber: numberMatch ? numberMatch[1] : '',

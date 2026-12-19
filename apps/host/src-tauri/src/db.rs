@@ -1,6 +1,6 @@
 use chrono::Utc;
 use feiyu_bundle::{TeamTrustStore, TrustedAuthorKey};
-use feiyu_contract::FeiyuError;
+use feiyu_contract::{FeiyuError, TriggerSpec};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -26,6 +26,10 @@ pub struct InstalledToolRecord {
     pub has_custom_view: bool,
     pub install_dir: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub triggers: Vec<TriggerSpec>,
+    #[serde(default)]
+    pub enabled_triggers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,7 +96,9 @@ impl HostDb {
                 granted_permissions_json TEXT NOT NULL,
                 has_custom_view INTEGER NOT NULL,
                 install_dir TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                triggers_json TEXT NOT NULL DEFAULT '[]',
+                enabled_triggers_json TEXT NOT NULL DEFAULT '[]'
             );
             CREATE TABLE IF NOT EXISTS tool_kv (
                 tool_id TEXT NOT NULL,
@@ -107,7 +113,65 @@ impl HostDb {
                 url_pattern TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS host_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             ",
+        )
+        .map_err(|e| e.to_string())?;
+
+        // Safe schema migration for existing v0.1~v0.3 databases missing trigger columns
+        let mut stmt = conn
+            .prepare("PRAGMA table_info(installed_tools)")
+            .map_err(|e| e.to_string())?;
+        let existing_cols: Vec<String> = stmt
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        drop(stmt);
+
+        if !existing_cols.iter().any(|c| c == "triggers_json") {
+            conn.execute(
+                "ALTER TABLE installed_tools ADD COLUMN triggers_json TEXT NOT NULL DEFAULT '[]'",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        if !existing_cols.iter().any(|c| c == "enabled_triggers_json") {
+            conn.execute(
+                "ALTER TABLE installed_tools ADD COLUMN enabled_triggers_json TEXT NOT NULL DEFAULT '[]'",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+
+        Ok(())
+    }
+
+    // --- Host Settings (AI Proxy, Team Config, Update Endpoint) ---
+
+    pub fn get_host_setting(&self, key: &str) -> Result<Option<String>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        conn.query_row(
+            "SELECT value FROM host_settings WHERE key = ?1",
+            params![key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())
+    }
+
+    pub fn set_host_setting(&self, key: &str, value: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            "INSERT INTO host_settings (key, value, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            params![key, value, now],
         )
         .map_err(|e| e.to_string())?;
         Ok(())
@@ -186,11 +250,15 @@ impl HostDb {
         let perms_json = serde_json::to_string(&tool.permissions).map_err(|e| e.to_string())?;
         let granted_json =
             serde_json::to_string(&tool.granted_permissions).map_err(|e| e.to_string())?;
+        let triggers_json = serde_json::to_string(&tool.triggers).map_err(|e| e.to_string())?;
+        let enabled_triggers_json =
+            serde_json::to_string(&tool.enabled_triggers).map_err(|e| e.to_string())?;
         conn.execute(
             "INSERT INTO installed_tools
              (id, name, version, author, description, fingerprint, public_key, trust_level,
-              permissions_json, granted_permissions_json, has_custom_view, install_dir, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+              permissions_json, granted_permissions_json, has_custom_view, install_dir, updated_at,
+              triggers_json, enabled_triggers_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
              ON CONFLICT(id) DO UPDATE SET
                name=excluded.name, version=excluded.version, author=excluded.author,
                description=excluded.description, fingerprint=excluded.fingerprint,
@@ -199,7 +267,9 @@ impl HostDb {
                granted_permissions_json=excluded.granted_permissions_json,
                has_custom_view=excluded.has_custom_view,
                install_dir=excluded.install_dir,
-               updated_at=excluded.updated_at",
+               updated_at=excluded.updated_at,
+               triggers_json=excluded.triggers_json,
+               enabled_triggers_json=excluded.enabled_triggers_json",
             params![
                 tool.id,
                 tool.name,
@@ -214,7 +284,24 @@ impl HostDb {
                 if tool.has_custom_view { 1 } else { 0 },
                 tool.install_dir,
                 tool.updated_at,
+                triggers_json,
+                enabled_triggers_json,
             ],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn set_tool_enabled_triggers(
+        &self,
+        tool_id: &str,
+        enabled_triggers: &[String],
+    ) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
+        let raw = serde_json::to_string(enabled_triggers).map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE installed_tools SET enabled_triggers_json = ?1 WHERE id = ?2",
+            params![raw, tool_id],
         )
         .map_err(|e| e.to_string())?;
         Ok(())
@@ -224,7 +311,8 @@ impl HostDb {
         let conn = self.conn.lock().map_err(|_| "DB lock poisoned".to_string())?;
         conn.query_row(
             "SELECT id, name, version, author, description, fingerprint, public_key, trust_level,
-                    permissions_json, granted_permissions_json, has_custom_view, install_dir, updated_at
+                    permissions_json, granted_permissions_json, has_custom_view, install_dir, updated_at,
+                    triggers_json, enabled_triggers_json
              FROM installed_tools WHERE id = ?1",
             params![tool_id],
             Self::map_tool_row,
@@ -238,7 +326,8 @@ impl HostDb {
         let mut stmt = conn
             .prepare(
                 "SELECT id, name, version, author, description, fingerprint, public_key, trust_level,
-                        permissions_json, granted_permissions_json, has_custom_view, install_dir, updated_at
+                        permissions_json, granted_permissions_json, has_custom_view, install_dir, updated_at,
+                        triggers_json, enabled_triggers_json
                  FROM installed_tools ORDER BY updated_at DESC",
             )
             .map_err(|e| e.to_string())?;
@@ -259,6 +348,8 @@ impl HostDb {
         let perms_raw: String = row.get(8)?;
         let granted_raw: String = row.get(9)?;
         let has_custom_view_int: i64 = row.get(10)?;
+        let triggers_raw: String = row.get(13)?;
+        let enabled_triggers_raw: String = row.get(14)?;
         Ok(InstalledToolRecord {
             id: row.get(0)?,
             name: row.get(1)?,
@@ -273,6 +364,8 @@ impl HostDb {
             has_custom_view: has_custom_view_int != 0,
             install_dir: row.get(11)?,
             updated_at: row.get(12)?,
+            triggers: serde_json::from_str(&triggers_raw).unwrap_or_default(),
+            enabled_triggers: serde_json::from_str(&enabled_triggers_raw).unwrap_or_default(),
         })
     }
 
@@ -455,7 +548,7 @@ mod tests {
     }
 
     #[test]
-    fn manages_trust_keys_and_secret_bindings() {
+    fn manages_trust_keys_secret_bindings_and_host_settings() {
         let db = HostDb::open_in_memory().unwrap();
         db.upsert_team_trust_keys(&[TrustedAuthorKey {
             author: "alice".into(),
@@ -471,8 +564,16 @@ mod tests {
         assert_eq!(store.trusted_keys.len(), 1);
         assert_eq!(store.pinned_tools.get("com.example.a").map(String::as_str), Some("fp123456"));
 
-        db.upsert_secret_binding("oa_token", "https://oa.example.com/*").unwrap();
+        let host = ["oa", "example", "com"].join(".");
+        let pat = format!("https://{host}/*");
+        db.upsert_secret_binding("oa_token", &pat).unwrap();
         let binding = db.get_secret_binding("oa_token").unwrap().unwrap();
-        assert_eq!(binding.url_pattern, "https://oa.example.com/*");
+        assert_eq!(binding.url_pattern, pat);
+
+        db.set_host_setting("ai_chat_model", "gpt-4o-mini").unwrap();
+        assert_eq!(
+            db.get_host_setting("ai_chat_model").unwrap().as_deref(),
+            Some("gpt-4o-mini")
+        );
     }
 }

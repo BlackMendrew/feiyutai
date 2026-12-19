@@ -32,13 +32,14 @@
       document.querySelectorAll('.fy-tab').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       const name = tab.dataset.tab;
-      ['tools', 'extension', 'trust', 'secrets'].forEach((s) => {
+      ['tools', 'extension', 'trust', 'secrets', 'settings'].forEach((s) => {
         document.getElementById(`tab-${s}`).style.display = s === name ? 'block' : 'none';
       });
       if (name === 'tools') refreshTools();
       if (name === 'extension') refreshExtensionStatus();
       if (name === 'trust') refreshTrust();
       if (name === 'secrets') refreshSecrets();
+      if (name === 'settings') refreshSettings();
     });
   });
 
@@ -175,6 +176,49 @@
         right.append(btnOpen, btnDel);
         top.append(left, right);
         card.appendChild(top);
+
+        const hotkeys = (t.triggers || []).filter((tr) => tr.type === 'hotkey');
+        if (hotkeys.length) {
+          const trigBox = document.createElement('div');
+          trigBox.style.marginTop = '10px';
+          trigBox.style.paddingTop = '8px';
+          trigBox.style.borderTop = '1px solid var(--fy-border)';
+          const enabledSet = new Set(t.enabledTriggers || []);
+          hotkeys.forEach((tr) => {
+            const row = document.createElement('div');
+            row.className = 'fy-space-between';
+            row.style.marginTop = '4px';
+            const label = document.createElement('span');
+            label.className = 'fy-muted fy-mono';
+            label.textContent = `后台快捷键：${tr.keys || '(未指定)'} → ${tr.handler}`;
+            const toggleWrap = document.createElement('label');
+            toggleWrap.className = 'fy-row';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = enabledSet.has(tr.handler);
+            cb.onchange = async () => {
+              try {
+                await invoke('toggle_tool_trigger', {
+                  toolId: t.id,
+                  handler: tr.handler,
+                  enabled: cb.checked,
+                });
+                toast('success', cb.checked ? `已启用快捷键 ${tr.keys}` : `已关闭快捷键 ${tr.keys}`);
+              } catch (e) {
+                cb.checked = !cb.checked;
+                toast('error', `更新快捷键状态失败: ${e}`);
+              }
+            };
+            const txt = document.createElement('span');
+            txt.className = 'fy-muted';
+            txt.textContent = '启用';
+            toggleWrap.append(cb, txt);
+            row.append(label, toggleWrap);
+            trigBox.appendChild(row);
+          });
+          card.appendChild(trigBox);
+        }
+
         container.appendChild(card);
       });
     } catch (e) {
@@ -450,6 +494,101 @@
       refreshSecrets();
     } catch (e) {
       toast('error', `保存凭证失败: ${e}`);
+    }
+  });
+
+  async function refreshSettings() {
+    try {
+      const ai = await invoke('get_ai_config');
+      document.getElementById('ai-endpoint').value = ai.endpoint || '';
+      document.getElementById('ai-chat-model').value = ai.chatModel || '';
+      document.getElementById('ai-vision-model').value = ai.visionModel || '';
+      document.getElementById('ai-secret-alias').value = ai.secretAlias || '';
+    } catch (e) {
+      // ignore
+    }
+    try {
+      const u = await invoke('get_host_update_config');
+      const teamText = u.teamName ? `团队：${u.teamName} · ` : '';
+      const epText = u.updateEndpoint || '默认 GitHub Releases';
+      document.getElementById('update-config-meta').textContent =
+        `${teamText}当前版本 v${u.currentVersion} · 更新源：${epText}`;
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  document.getElementById('btn-save-ai')?.addEventListener('click', async () => {
+    const config = {
+      endpoint: document.getElementById('ai-endpoint').value.trim(),
+      chatModel: document.getElementById('ai-chat-model').value.trim(),
+      visionModel: document.getElementById('ai-vision-model').value.trim(),
+      secretAlias: document.getElementById('ai-secret-alias').value.trim(),
+    };
+    try {
+      await invoke('save_ai_config_cmd', { config });
+      toast('success', '已保存宿主 AI 代理配置');
+    } catch (e) {
+      toast('error', `保存失败: ${e}`);
+    }
+  });
+
+  document.getElementById('btn-import-team-config')?.addEventListener('click', async () => {
+    try {
+      const filePath = await invoke('pick_team_config_file');
+      if (!filePath) return;
+      const res = await invoke('import_team_config', { filePath });
+      toast('success', `已导入团队配置（信任公钥 ${res.importedKeys} 条）`);
+      refreshSettings();
+      refreshTrust();
+    } catch (e) {
+      toast('error', `导入团队配置失败: ${e}`);
+    }
+  });
+
+  document.getElementById('btn-check-update')?.addEventListener('click', async () => {
+    const statusEl = document.getElementById('update-check-status');
+    const installBtn = document.getElementById('btn-install-update');
+    if (installBtn) installBtn.style.display = 'none';
+    statusEl.textContent = '正在检查更新...';
+    try {
+      const res = await invoke('check_host_update');
+      statusEl.textContent = `${res.message}（来源：${res.endpointUsed}）`;
+      if (res.available) {
+        if (installBtn) {
+          installBtn.style.display = 'inline-flex';
+          installBtn.disabled = false;
+          installBtn.textContent = res.latestVersion
+            ? `立即下载并安装 v${res.latestVersion}`
+            : '立即下载并安装更新';
+        }
+        toast('info', res.message);
+      }
+    } catch (e) {
+      statusEl.textContent = `检查更新失败: ${e}`;
+      toast('error', `检查更新失败: ${e}`);
+    }
+  });
+
+  document.getElementById('btn-install-update')?.addEventListener('click', async () => {
+    const statusEl = document.getElementById('update-check-status');
+    const installBtn = document.getElementById('btn-install-update');
+    if (installBtn) {
+      installBtn.disabled = true;
+      installBtn.textContent = '正在下载并安装...';
+    }
+    statusEl.textContent = '正在下载并校验更新签名，请稍候...';
+    try {
+      const msg = await invoke('install_host_update');
+      statusEl.textContent = msg || '更新已安装，请重启肥鱼台完成切换。';
+      toast('success', statusEl.textContent);
+    } catch (e) {
+      statusEl.textContent = `安装更新失败: ${e}`;
+      toast('error', `安装更新失败: ${e}`);
+      if (installBtn) {
+        installBtn.disabled = false;
+        installBtn.textContent = '立即下载并安装更新';
+      }
     }
   });
 

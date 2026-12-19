@@ -24,6 +24,7 @@
       <button class="fy-tab" data-tab="extension" type="button">浏览器扩展</button>
       <button class="fy-tab" data-tab="trust" type="button">团队信任库</button>
       <button class="fy-tab" data-tab="secrets" type="button">凭证保险箱</button>
+      <button class="fy-tab" data-tab="settings" type="button">系统与 AI 设置</button>
     </div>
 
     <section id="tab-tools">
@@ -92,6 +93,45 @@
         <button class="fy-btn fy-btn-primary" id="btn-save-secret" type="button">保存到系统钥匙串</button>
       </div>
       <div id="secrets-list"></div>
+    </section>
+
+    <section id="tab-settings" style="display:none">
+      <div class="fy-card">
+        <h3 class="fy-card-title">宿主 AI 代理设置（OpenAI 兼容接口）</h3>
+        <p class="fy-muted" style="margin-top:0">工具调用 <code>FeiyuHost.ai.chat</code> / <code>ai.vision</code> 时由宿主统一代理请求，API Key 从上方「凭证保险箱」按别名读取，工具代码永不接触明文密钥。</p>
+        <div class="fy-field">
+          <label class="fy-label">接口地址（Endpoint）</label>
+          <input class="fy-input" id="ai-endpoint" placeholder="例如：https://api.example.com/v1" />
+        </div>
+        <div class="fy-field">
+          <label class="fy-label">对话模型（chatModel）</label>
+          <input class="fy-input" id="ai-chat-model" placeholder="例如：gpt-4o-mini" />
+        </div>
+        <div class="fy-field">
+          <label class="fy-label">视觉模型（visionModel，留空则复用对话模型）</label>
+          <input class="fy-input" id="ai-vision-model" placeholder="例如：gpt-4o" />
+        </div>
+        <div class="fy-field">
+          <label class="fy-label">API Key 凭证别名（可选，对应凭证保险箱中的别名）</label>
+          <input class="fy-input" id="ai-secret-alias" placeholder="例如：company_llm_key" />
+        </div>
+        <button class="fy-btn fy-btn-primary" id="btn-save-ai" type="button">保存 AI 代理配置</button>
+      </div>
+
+      <div class="fy-card">
+        <div class="fy-space-between">
+          <div>
+            <h3 class="fy-card-title" style="margin-bottom:4px">团队配置（team-config.fytcfg）与宿主自动更新</h3>
+            <p class="fy-muted" id="update-config-meta" style="margin:0">正在读取更新配置...</p>
+          </div>
+          <div class="fy-row">
+            <button class="fy-btn" id="btn-import-team-config" type="button">导入 team-config.fytcfg</button>
+            <button class="fy-btn fy-btn-primary" id="btn-check-update" type="button">检查宿主更新</button>
+            <button class="fy-btn fy-btn-primary" id="btn-install-update" type="button" style="display:none">立即下载并安装更新</button>
+          </div>
+        </div>
+        <p class="fy-muted" id="update-check-status" style="margin:10px 0 0"></p>
+      </div>
     </section>
   </div>
 

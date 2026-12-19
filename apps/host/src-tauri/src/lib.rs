@@ -1,11 +1,16 @@
+mod ai_proxy;
 mod browser_bridge;
 mod bundle_manager;
 mod db;
 mod diagnostics;
 mod fs_excel;
+mod hotkey_runner;
 mod http_proxy;
+mod screen_ocr;
 mod secrets;
+mod updater_config;
 
+use ai_proxy::{execute_ai_chat, execute_ai_vision, load_ai_config, save_ai_config, AiProxyConfig};
 use browser_bridge::{
     bridge_ipc_address, deploy_extension_and_register_nm_host, BrowserBridge, ExtensionStatus,
 };
@@ -21,7 +26,11 @@ use fs_excel::{
     pick_files_dialog, read_excel_or_csv, save_excel_dialog, save_file_dialog, ExcelSheetIn,
     FileHandleRegistry,
 };
+use hotkey_runner::{
+    parse_shortcut_string, HotkeyBinding, HotkeyManager, HEADLESS_HARD_TIMEOUT_SECS,
+};
 use http_proxy::{execute_http_request, HttpRequestParams};
+use screen_ocr::{capture_region, ocr_recognize, ImageHandleRegistry};
 use secrets::{OsKeyringBackend, SecretBackend};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -31,11 +40,16 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::http::{header::CONTENT_TYPE, Response, StatusCode};
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_updater::UpdaterExt;
 use tokio_util::sync::CancellationToken;
+use updater_config::{
+    get_update_config_info, parse_and_import_team_config, TeamConfigImportResult,
+    UpdateCheckResult, UpdateConfigInfo,
+};
 use uuid::Uuid;
 
 const FEIYU_CSS: &str = include_str!("../../ui/feiyu.css");
@@ -82,9 +96,11 @@ pub struct HostState {
     pub tools_root: PathBuf,
     pub window_contexts: Mutex<HashMap<String, VerifiedToolContext>>,
     pub file_handles: FileHandleRegistry,
+    pub image_handles: ImageHandleRegistry,
     pub diagnostics: DiagnosticsStore,
     pub secret_backend: Arc<dyn SecretBackend>,
     pub browser_bridge: BrowserBridge,
+    pub hotkey_manager: HotkeyManager,
     pub active_tokens: Mutex<HashMap<String, Vec<CancellationToken>>>,
     pub active_automation_count: AtomicUsize,
 }
@@ -112,6 +128,17 @@ fn ensure_main_window(window: &WebviewWindow) -> Result<(), String> {
         return Err("Host management API is restricted to the main window.".to_string());
     }
     Ok(())
+}
+
+fn kill_switch_shortcut() -> Shortcut {
+    #[cfg(target_os = "macos")]
+    {
+        Shortcut::new(Some(Modifiers::SUPER | Modifiers::ALT), Code::Period)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Period)
+    }
 }
 
 // --- Kill Switch & Floating Capsule Management ---
@@ -212,6 +239,194 @@ fn unregister_token(state: &HostState, label: &str, token: &CancellationToken) {
             }
         }
     }
+}
+
+// --- Background Hotkey Sync & Headless Wake-up ---
+
+fn sync_tool_hotkeys(app: &AppHandle) {
+    let Some(state) = app.try_state::<HostState>() else {
+        return;
+    };
+    let kill_sc = kill_switch_shortcut();
+    let tools = state.db.list_installed_tools().unwrap_or_default();
+
+    let mut next_bindings: HashMap<Shortcut, HotkeyBinding> = HashMap::new();
+    for tool in tools {
+        let enabled_set: HashSet<&str> =
+            tool.enabled_triggers.iter().map(String::as_str).collect();
+        for trig in &tool.triggers {
+            if trig.trigger_type != "hotkey" || !enabled_set.contains(trig.handler.as_str()) {
+                continue;
+            }
+            let Some(ref keys) = trig.keys else {
+                continue;
+            };
+            let Ok(sc) = parse_shortcut_string(keys) else {
+                continue;
+            };
+            if sc == kill_sc || next_bindings.contains_key(&sc) {
+                continue;
+            }
+            next_bindings.insert(
+                sc,
+                HotkeyBinding {
+                    tool_id: tool.id.clone(),
+                    handler: trig.handler.clone(),
+                    keys: keys.clone(),
+                },
+            );
+        }
+    }
+
+    let old_shortcuts = state.hotkey_manager.replace_bindings(next_bindings.clone());
+    let gs = app.global_shortcut();
+    for old_sc in old_shortcuts {
+        if old_sc != kill_sc {
+            let _ = gs.unregister(old_sc);
+        }
+    }
+    for sc in next_bindings.keys() {
+        let _ = gs.register(*sc);
+    }
+}
+
+fn spawn_tool_window(
+    app: &AppHandle,
+    state: &HostState,
+    tool: &InstalledToolRecord,
+    trigger_handler: Option<&str>,
+) -> Result<String, String> {
+    let is_headless = trigger_handler.is_some();
+    let win_label = format!("tool-{}", Uuid::new_v4().simple());
+
+    if let Some(handler) = trigger_handler {
+        state
+            .hotkey_manager
+            .try_reserve_headless(&win_label, &tool.id, handler, Instant::now())?;
+    }
+
+    let ctx = VerifiedToolContext {
+        tool_id: tool.id.clone(),
+        tool_name: tool.name.clone(),
+        version: tool.version.clone(),
+        fingerprint: tool.fingerprint.clone(),
+        granted_permissions: tool.granted_permissions.iter().cloned().collect(),
+    };
+    state
+        .window_contexts
+        .lock()
+        .map_err(|_| "Context lock poisoned".to_string())?
+        .insert(win_label.clone(), ctx);
+
+    #[cfg(target_os = "windows")]
+    let origin = "http://feiyu.localhost";
+    #[cfg(not(target_os = "windows"))]
+    let origin = "feiyu://localhost";
+
+    let entry_url = if let Some(handler) = trigger_handler {
+        format!(
+            "{origin}/kit/tool-shell.html?toolId={}&trigger={}&headless=1",
+            tool.id, handler
+        )
+    } else if tool.has_custom_view {
+        format!("{origin}/tool/{}/index.html", tool.id)
+    } else {
+        format!("{origin}/kit/tool-shell.html?toolId={}", tool.id)
+    };
+    let parsed_url: tauri::Url = entry_url
+        .parse()
+        .map_err(|e| format!("Invalid tool URL: {e}"))?;
+
+    let label_for_close = win_label.clone();
+    let app_for_close = app.clone();
+    let allowed_tool_id = tool.id.clone();
+
+    let builder = WebviewWindowBuilder::new(app, &win_label, WebviewUrl::External(parsed_url))
+        .title(format!("{} — 肥鱼台", tool.name))
+        .inner_size(860.0, 620.0)
+        .visible(!is_headless)
+        .initialization_script_for_all_frames(TOOL_SANDBOX_INIT_SCRIPT)
+        .on_navigation(move |url| is_allowed_tool_navigation(url, &allowed_tool_id));
+
+    let tool_win = match builder.build() {
+        Ok(w) => w,
+        Err(e) => {
+            if is_headless {
+                state.hotkey_manager.finish_headless(&win_label);
+            }
+            if let Ok(mut map) = state.window_contexts.lock() {
+                map.remove(&win_label);
+            }
+            return Err(e.to_string());
+        }
+    };
+
+    tool_win.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            if let Some(st) = app_for_close.try_state::<HostState>() {
+                st.hotkey_manager.finish_headless(&label_for_close);
+                if let Ok(mut toks) = st.active_tokens.lock() {
+                    if let Some(list) = toks.remove(&label_for_close) {
+                        for t in list {
+                            t.cancel();
+                        }
+                    }
+                }
+                let removed_tool_id = if let Ok(mut map) = st.window_contexts.lock() {
+                    let removed = map.remove(&label_for_close).map(|c| c.tool_id);
+                    if let Some(ref tid) = removed {
+                        let still_open = map.values().any(|c| &c.tool_id == tid);
+                        if still_open {
+                            None
+                        } else {
+                            removed
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                if let Some(tid) = removed_tool_id {
+                    st.file_handles.clear_tool(&tid);
+                    st.image_handles.clear_tool(&tid);
+                }
+                st.diagnostics.clear(&label_for_close);
+            }
+        }
+    });
+
+    // Enforce 60s hard timeout for headless trigger runs that never promote to foreground
+    if is_headless {
+        let app_timeout = app.clone();
+        let label_timeout = win_label.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(HEADLESS_HARD_TIMEOUT_SECS)).await;
+            if let Some(st) = app_timeout.try_state::<HostState>() {
+                if st.hotkey_manager.is_still_headless(&label_timeout) {
+                    if let Some(win) = app_timeout.get_webview_window(&label_timeout) {
+                        let _ = win.destroy();
+                    }
+                    st.hotkey_manager.finish_headless(&label_timeout);
+                }
+            }
+        });
+    }
+
+    Ok(win_label)
+}
+
+fn handle_tool_hotkey_pressed(app: &AppHandle, shortcut: &Shortcut) {
+    let Some(state) = app.try_state::<HostState>() else {
+        return;
+    };
+    let Some(binding) = state.hotkey_manager.lookup(shortcut) else {
+        return;
+    };
+    let Ok(Some(tool)) = state.db.get_installed_tool(&binding.tool_id) else {
+        return;
+    };
+    let _ = spawn_tool_window(app, &state, &tool, Some(&binding.handler));
 }
 
 fn pattern_covered_by_permission(req: &str, allowed_pat: &str) -> bool {
@@ -398,6 +613,164 @@ fn pick_trust_file(window: WebviewWindow) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+fn pick_team_config_file(window: WebviewWindow) -> Result<Option<String>, String> {
+    ensure_main_window(&window)?;
+    let path = rfd::FileDialog::new()
+        .set_title("选择团队配置文件（team-config.fytcfg）")
+        .add_filter("Feiyutai Team Config", &["fytcfg", "json"])
+        .pick_file();
+    Ok(path.map(|p| p.display().to_string()))
+}
+
+#[tauri::command]
+fn import_team_config(
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+    file_path: String,
+) -> Result<TeamConfigImportResult, String> {
+    ensure_main_window(&window)?;
+    parse_and_import_team_config(Path::new(&file_path), &state.db)
+}
+
+#[tauri::command]
+fn get_host_update_config(
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+) -> Result<UpdateConfigInfo, String> {
+    ensure_main_window(&window)?;
+    get_update_config_info(&state.db)
+}
+
+#[tauri::command]
+async fn check_host_update(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+) -> Result<UpdateCheckResult, String> {
+    ensure_main_window(&window)?;
+    let info = get_update_config_info(&state.db)?;
+    let endpoint_used = if info.update_endpoint.is_empty() {
+        "默认 GitHub Releases".to_string()
+    } else {
+        info.update_endpoint.clone()
+    };
+
+    let mut builder = app.updater_builder();
+    if !info.update_endpoint.is_empty() {
+        let parsed = tauri::Url::parse(&info.update_endpoint)
+            .map_err(|e| format!("无效的更新地址: {e}"))?;
+        builder = builder.endpoints(vec![parsed]).map_err(|e| e.to_string())?;
+    }
+
+    let updater = match builder.build() {
+        Ok(u) => u,
+        Err(e) => {
+            return Ok(UpdateCheckResult {
+                available: false,
+                current_version: info.current_version.to_string(),
+                latest_version: None,
+                notes: None,
+                endpoint_used,
+                message: format!("当前宿主构建未启用签名更新通道（{e}）。"),
+            });
+        }
+    };
+
+    match updater.check().await {
+        Ok(Some(update)) => Ok(UpdateCheckResult {
+            available: true,
+            current_version: info.current_version.to_string(),
+            latest_version: Some(update.version.clone()),
+            notes: update.body.clone(),
+            endpoint_used,
+            message: format!("发现新版本 v{}", update.version),
+        }),
+        Ok(None) => Ok(UpdateCheckResult {
+            available: false,
+            current_version: info.current_version.to_string(),
+            latest_version: None,
+            notes: None,
+            endpoint_used,
+            message: "当前已是最新版本。".to_string(),
+        }),
+        Err(e) => Err(format!("检查更新失败: {e}")),
+    }
+}
+
+#[tauri::command]
+async fn install_host_update(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+) -> Result<String, String> {
+    ensure_main_window(&window)?;
+    let info = get_update_config_info(&state.db)?;
+    let mut builder = app.updater_builder();
+    if !info.update_endpoint.is_empty() {
+        let parsed = tauri::Url::parse(&info.update_endpoint)
+            .map_err(|e| format!("无效的更新地址: {e}"))?;
+        builder = builder.endpoints(vec![parsed]).map_err(|e| e.to_string())?;
+    }
+    let updater = builder.build().map_err(|e| e.to_string())?;
+    if let Some(update) = updater.check().await.map_err(|e| e.to_string())? {
+        let ver = update.version.clone();
+        update
+            .download_and_install(|_, _| {}, || {})
+            .await
+            .map_err(|e| format!("下载或安装更新失败: {e}"))?;
+        Ok(format!("已安装更新 v{ver}，重启肥鱼台后生效。"))
+    } else {
+        Ok("当前已是最新版本。".to_string())
+    }
+}
+
+#[tauri::command]
+fn get_ai_config(
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+) -> Result<AiProxyConfig, String> {
+    ensure_main_window(&window)?;
+    load_ai_config(&state.db)
+}
+
+#[tauri::command]
+fn save_ai_config_cmd(
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+    config: AiProxyConfig,
+) -> Result<(), String> {
+    ensure_main_window(&window)?;
+    save_ai_config(&state.db, &config)
+}
+
+#[tauri::command]
+fn toggle_tool_trigger(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+    tool_id: String,
+    handler: String,
+    enabled: bool,
+) -> Result<Vec<String>, String> {
+    ensure_main_window(&window)?;
+    let tool = state
+        .db
+        .get_installed_tool(&tool_id)?
+        .ok_or_else(|| format!("Tool '{tool_id}' is not installed."))?;
+    let mut next: Vec<String> = tool
+        .enabled_triggers
+        .into_iter()
+        .filter(|h| h != &handler)
+        .collect();
+    if enabled {
+        next.push(handler);
+    }
+    state.db.set_tool_enabled_triggers(&tool_id, &next)?;
+    sync_tool_hotkeys(&app);
+    Ok(next)
+}
+
+#[tauri::command]
 fn inspect_bundle(
     window: WebviewWindow,
     state: State<'_, HostState>,
@@ -409,18 +782,21 @@ fn inspect_bundle(
 
 #[tauri::command]
 fn install_bundle(
+    app: AppHandle,
     window: WebviewWindow,
     state: State<'_, HostState>,
     fyt_path: String,
     approved_permissions: Vec<String>,
 ) -> Result<InstalledToolRecord, String> {
     ensure_main_window(&window)?;
-    install_verified_bundle(
+    let record = install_verified_bundle(
         Path::new(&fyt_path),
         &approved_permissions,
         &state.tools_root,
         &state.db,
-    )
+    )?;
+    sync_tool_hotkeys(&app);
+    Ok(record)
 }
 
 #[tauri::command]
@@ -434,6 +810,7 @@ fn list_tools(
 
 #[tauri::command]
 fn uninstall_tool(
+    app: AppHandle,
     window: WebviewWindow,
     state: State<'_, HostState>,
     tool_id: String,
@@ -449,7 +826,10 @@ fn uninstall_tool(
         }
     }
     state.file_handles.clear_tool(&tool_id);
-    state.db.remove_installed_tool(&tool_id)
+    state.image_handles.clear_tool(&tool_id);
+    state.db.remove_installed_tool(&tool_id)?;
+    sync_tool_hotkeys(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -498,7 +878,7 @@ fn save_secret(
         return Err("凭证别名仅支持字母、数字、下划线和短横线。".into());
     }
     if !(url_pattern.starts_with("https://") || url_pattern.starts_with("http://")) {
-        return Err("绑定域名模式必须以 https:// 或 http:// 开头，例如 https://oa.example.com/*".into());
+        return Err("绑定域名模式必须以 https:// 或 http:// 开头。".into());
     }
     state.secret_backend.set_secret(alias_trimmed, &value)?;
     state.db.upsert_secret_binding(alias_trimmed, &url_pattern)?;
@@ -562,78 +942,23 @@ fn launch_tool(
         .db
         .get_installed_tool(&tool_id)?
         .ok_or_else(|| format!("Tool '{tool_id}' is not installed."))?;
+    spawn_tool_window(&app, &state, &tool, None)
+}
 
-    let win_label = format!("tool-{}", Uuid::new_v4().simple());
-    let ctx = VerifiedToolContext {
-        tool_id: tool.id.clone(),
-        tool_name: tool.name.clone(),
-        version: tool.version.clone(),
-        fingerprint: tool.fingerprint.clone(),
-        granted_permissions: tool.granted_permissions.iter().cloned().collect(),
-    };
-    state
-        .window_contexts
-        .lock()
-        .map_err(|_| "Context lock poisoned".to_string())?
-        .insert(win_label.clone(), ctx);
-
-    #[cfg(target_os = "windows")]
-    let origin = "http://feiyu.localhost";
-    #[cfg(not(target_os = "windows"))]
-    let origin = "feiyu://localhost";
-
-    let entry_url = if tool.has_custom_view {
-        format!("{origin}/tool/{}/index.html", tool.id)
-    } else {
-        format!("{origin}/kit/tool-shell.html?toolId={}", tool.id)
-    };
-    let parsed_url: tauri::Url = entry_url.parse().map_err(|e| format!("Invalid tool URL: {e}"))?;
-
-    let label_for_close = win_label.clone();
-    let app_for_close = app.clone();
-    let allowed_tool_id = tool.id.clone();
-
-    let builder = WebviewWindowBuilder::new(&app, &win_label, WebviewUrl::External(parsed_url))
-        .title(format!("{} — 肥鱼台", tool.name))
-        .inner_size(860.0, 620.0)
-        .initialization_script_for_all_frames(TOOL_SANDBOX_INIT_SCRIPT)
-        .on_navigation(move |url| is_allowed_tool_navigation(url, &allowed_tool_id));
-
-    let tool_win = builder.build().map_err(|e| e.to_string())?;
-    tool_win.on_window_event(move |event| {
-        if matches!(event, tauri::WindowEvent::Destroyed) {
-            if let Some(st) = app_for_close.try_state::<HostState>() {
-                if let Ok(mut toks) = st.active_tokens.lock() {
-                    if let Some(list) = toks.remove(&label_for_close) {
-                        for t in list {
-                            t.cancel();
-                        }
-                    }
-                }
-                let removed_tool_id = if let Ok(mut map) = st.window_contexts.lock() {
-                    let removed = map.remove(&label_for_close).map(|c| c.tool_id);
-                    if let Some(ref tid) = removed {
-                        let still_open = map.values().any(|c| &c.tool_id == tid);
-                        if still_open {
-                            None
-                        } else {
-                            removed
-                        }
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                };
-                if let Some(tid) = removed_tool_id {
-                    st.file_handles.clear_tool(&tid);
-                }
-                st.diagnostics.clear(&label_for_close);
-            }
-        }
-    });
-
-    Ok(win_label)
+#[tauri::command]
+fn headless_trigger_done(
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+) -> Result<(), String> {
+    let label = window.label().to_string();
+    if !label.starts_with("tool-") {
+        return Err("Only tool windows may call headless_trigger_done".to_string());
+    }
+    if state.hotkey_manager.is_still_headless(&label) {
+        state.hotkey_manager.finish_headless(&label);
+        let _ = window.destroy();
+    }
+    Ok(())
 }
 
 // --- Tool Sandbox Controlled IPC Gateway ---
@@ -670,7 +995,13 @@ fn open_external_url_os(url: &str) -> Result<(), FeiyuError> {
     #[cfg(target_os = "macos")]
     let status = Command::new("open").arg(url).status();
     #[cfg(target_os = "windows")]
-    let status = Command::new("cmd").args(["/C", "start", "", url]).status();
+    let status = {
+        use std::os::windows::process::CommandExt;
+        Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .creation_flags(0x0800_0000)
+            .status()
+    };
     #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
     let status = Command::new("xdg-open").arg(url).status();
 
@@ -760,12 +1091,101 @@ async fn dispatch_capability(
     params: Value,
 ) -> Result<Value, FeiyuError> {
     match (module, method) {
-        // --- ui (Green, window foregrounding) ---
+        // --- ui (Green, window foregrounding / promotion from headless trigger) ---
         ("ui", "openWindow") => {
+            state.hotkey_manager.mark_promoted(window.label());
             let _ = window.unminimize();
             let _ = window.show();
             let _ = window.set_focus();
             Ok(Value::Null)
+        }
+
+        // --- screen (Yellow, interactive region capture with isolated image handles) ---
+        ("screen", "captureRegion") => {
+            require_perm(ctx, "screen:capture")?;
+            let hint = params.get("hint").and_then(Value::as_str);
+            let res = capture_region(&ctx.tool_id, hint, &state.image_handles, cancel_token).await?;
+            serde_json::to_value(res).map_err(|e| {
+                FeiyuError::new("HOST_INTERNAL_ERROR", e.to_string(), "Retry capture.")
+            })
+        }
+
+        // --- ocr (Yellow, dual-platform system native OCR: Vision / Windows.Media.Ocr) ---
+        ("ocr", "recognize") => {
+            require_perm(ctx, "ocr:recognize")?;
+            let image_ref = params["image"].as_str().ok_or_else(|| {
+                FeiyuError::new(
+                    "INVALID_ARGUMENT",
+                    "ocr.recognize requires string 'image'",
+                    "Pass { image: shot.image, lang?: 'zh-Hans' | 'en' | 'auto' }.",
+                )
+            })?;
+            let lang = params
+                .get("lang")
+                .and_then(Value::as_str)
+                .unwrap_or("zh-Hans");
+            let res = ocr_recognize(&ctx.tool_id, image_ref, lang, &state.image_handles).await?;
+            serde_json::to_value(res).map_err(|e| {
+                FeiyuError::new("HOST_INTERNAL_ERROR", e.to_string(), "Retry OCR.")
+            })
+        }
+
+        // --- ai (Red, host-proxied OpenAI-compatible chat & vision with OS Keyring secret) ---
+        ("ai", "chat") => {
+            require_perm(ctx, "ai:chat")?;
+            let prompt = params["prompt"].as_str().ok_or_else(|| {
+                FeiyuError::new(
+                    "INVALID_ARGUMENT",
+                    "ai.chat requires string 'prompt'",
+                    "Pass { prompt, system?, schema? }.",
+                )
+            })?;
+            let system = params.get("system").and_then(Value::as_str);
+            let schema = params.get("schema");
+            let res = execute_ai_chat(
+                prompt,
+                system,
+                schema,
+                &state.db,
+                state.secret_backend.as_ref(),
+                cancel_token,
+            )
+            .await?;
+            serde_json::to_value(res).map_err(|e| {
+                FeiyuError::new("HOST_INTERNAL_ERROR", e.to_string(), "Retry ai.chat.")
+            })
+        }
+        ("ai", "vision") => {
+            require_perm(ctx, "ai:vision")?;
+            let image_ref = params["image"].as_str().ok_or_else(|| {
+                FeiyuError::new(
+                    "INVALID_ARGUMENT",
+                    "ai.vision requires string 'image'",
+                    "Pass { image, prompt, schema? }.",
+                )
+            })?;
+            let prompt = params["prompt"].as_str().ok_or_else(|| {
+                FeiyuError::new(
+                    "INVALID_ARGUMENT",
+                    "ai.vision requires string 'prompt'",
+                    "Pass { image, prompt, schema? }.",
+                )
+            })?;
+            let schema = params.get("schema");
+            let res = execute_ai_vision(
+                &ctx.tool_id,
+                image_ref,
+                prompt,
+                schema,
+                &state.image_handles,
+                &state.db,
+                state.secret_backend.as_ref(),
+                cancel_token,
+            )
+            .await?;
+            serde_json::to_value(res).map_err(|e| {
+                FeiyuError::new("HOST_INTERNAL_ERROR", e.to_string(), "Retry ai.vision.")
+            })
         }
 
         // --- storage (Green, SQLite isolated by tool_id, 50 MB quota) ---
@@ -948,8 +1368,8 @@ async fn dispatch_capability(
 
         _ => Err(FeiyuError::new(
             "HOST_INTERNAL_ERROR",
-            format!("Capability '{module}.{method}' is scheduled for Phase 4"),
-            "Phase 3 implements fs, storage, clipboard, http, secret, sys, browser, and Kill Switch.",
+            format!("Capability '{module}.{method}' is not implemented in this host version"),
+            "Check spec/contract.v1.json for supported capabilities.",
         )),
     }
 }
@@ -1054,7 +1474,6 @@ fn handle_feiyu_protocol(
         (segs.next().unwrap_or(""), segs.next().unwrap_or(""))
     };
 
-    // Built-in kit assets: /kit/feiyu.css, /kit/tool-shell.html, /kit/tool-shell.js
     if namespace == "kit" {
         return match subpath {
             "feiyu.css" => Response::builder()
@@ -1076,8 +1495,6 @@ fn handle_feiyu_protocol(
         };
     }
 
-    // Installed tool assets: /tool/<tool_id>/<rel_path>
-    // Enforce strict cross-tool isolation: requesting window MUST be bound to <tool_id>.
     if namespace == "tool" {
         let mut parts = subpath.splitn(2, '/');
         let tool_id = parts.next().unwrap_or("");
@@ -1115,23 +1532,20 @@ fn handle_feiyu_protocol(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let kill_shortcut = {
-        #[cfg(target_os = "macos")]
-        {
-            Shortcut::new(Some(Modifiers::SUPER | Modifiers::ALT), Code::Period)
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Period)
-        }
-    };
+    let kill_shortcut = kill_switch_shortcut();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
-                    if shortcut == &kill_shortcut && event.state() == ShortcutState::Pressed {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    if shortcut == &kill_shortcut {
                         execute_kill_switch(app);
+                    } else {
+                        handle_tool_hotkey_pressed(app, shortcut);
                     }
                 })
                 .build(),
@@ -1159,12 +1573,17 @@ pub fn run() {
                 tools_root,
                 window_contexts: Mutex::new(HashMap::new()),
                 file_handles: FileHandleRegistry::default(),
+                image_handles: ImageHandleRegistry::default(),
                 diagnostics: DiagnosticsStore::default(),
                 secret_backend: Arc::new(OsKeyringBackend),
                 browser_bridge,
+                hotkey_manager: HotkeyManager::default(),
                 active_tokens: Mutex::new(HashMap::new()),
                 active_automation_count: AtomicUsize::new(0),
             });
+
+            // Restore enabled tool background hotkeys on host startup
+            sync_tool_hotkeys(app.handle());
             Ok(())
         })
         .register_uri_scheme_protocol("feiyu", |ctx, request| {
@@ -1195,6 +1614,14 @@ pub fn run() {
             trigger_kill_switch,
             pick_fyt_file,
             pick_trust_file,
+            pick_team_config_file,
+            import_team_config,
+            get_host_update_config,
+            check_host_update,
+            install_host_update,
+            get_ai_config,
+            save_ai_config_cmd,
+            toggle_tool_trigger,
             inspect_bundle,
             install_bundle,
             list_tools,
@@ -1205,6 +1632,7 @@ pub fn run() {
             list_secrets,
             delete_secret,
             launch_tool,
+            headless_trigger_done,
             feiyu_invoke,
             get_tool_diagnostics,
         ])
@@ -1223,7 +1651,6 @@ mod tests {
         let wild = ["*", "example", "com"].join(".");
         let base = format!("{scheme}://{host}");
 
-        // 1. Prefix wildcard permission with strict '/' path boundary
         let allowed_pat = format!("{base}/app*");
         let mut granted = HashSet::new();
         granted.insert(format!("browser:interact:{allowed_pat}"));
@@ -1237,7 +1664,6 @@ mod tests {
         assert!(browser_pattern_allowed(&granted, &format!("{base}.other/app/*")).is_err());
         assert!(browser_pattern_allowed(&granted, &format!("{scheme}://{wild}/app/*")).is_err());
 
-        // 2. Exact URL permission (no '*') MUST reject wildcard amplification
         let mut exact_granted = HashSet::new();
         let exact_url = format!("{base}/app");
         exact_granted.insert(format!("browser:interact:{exact_url}"));
@@ -1294,12 +1720,13 @@ mod tests {
           "minHostVersion": "0.1.0",
           "platforms": ["windows", "macos"],
           "entry": { "logic": "tool.js", "view": null },
-          "permissions": ["storage:kv", "fs:save"]
+          "permissions": ["storage:kv", "fs:save"],
+          "triggers": [{ "type": "hotkey", "keys": "CmdOrCtrl+Alt+K", "handler": "onQuick" }]
         }"#;
         fs::write(src.join("manifest.json"), manifest).unwrap();
         fs::write(
             src.join("tool.js"),
-            "export default { ui: { type: 'page', title: 'Smoke', sections: [] }, actions: {} };",
+            "export default { ui: { type: 'page', title: 'Smoke', sections: [] }, actions: {}, triggers: { onQuick() {} } };",
         )
         .unwrap();
 
@@ -1311,16 +1738,22 @@ mod tests {
         let preview = inspect_bundle_for_import(&fyt, &db).unwrap();
         assert_eq!(preview.id, "com.example.e2e-smoke");
         assert_eq!(preview.upgrade_kind, "fresh");
-        assert_eq!(preview.permissions.len(), 2);
+        assert_eq!(preview.permissions.len(), 3);
+        assert!(preview
+            .permissions
+            .iter()
+            .any(|p| p.permission == "trigger:hotkey" && p.toggleable));
 
         let installed = install_verified_bundle(
             &fyt,
-            &["storage:kv".into(), "fs:save".into()],
+            &["storage:kv".into(), "fs:save".into(), "trigger:hotkey".into()],
             &tools_root,
             &db,
         )
         .unwrap();
-        assert_eq!(installed.granted_permissions.len(), 2);
+        assert_eq!(installed.granted_permissions.len(), 3);
+        assert_eq!(installed.triggers.len(), 1);
+        assert_eq!(installed.enabled_triggers, vec!["onQuick".to_string()]);
 
         let shell_resp = handle_feiyu_protocol(
             &tools_root,

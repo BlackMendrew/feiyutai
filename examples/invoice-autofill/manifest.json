@@ -15,7 +15,8 @@
     "screen:capture",
     "ocr:recognize",
     "browser:interact:https://oa.example.com/*",
-    "storage:kv"
+    "storage:kv",
+    "trigger:hotkey"
   ],
   "triggers": [
     {

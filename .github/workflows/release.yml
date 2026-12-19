@@ -61,10 +61,24 @@ jobs:
           cp target/x86_64-apple-darwin/release/feiyutai-nm-host apps/host/src-tauri/binaries/feiyutai-nm-host-x86_64-apple-darwin
           lipo -create target/aarch64-apple-darwin/release/feiyutai-nm-host target/x86_64-apple-darwin/release/feiyutai-nm-host -output apps/host/src-tauri/binaries/feiyutai-nm-host-universal-apple-darwin
 
+      - name: Prepare Updater Build Args
+        id: updater
+        shell: bash
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$HAS_SIGNING_KEY" = "true" ]; then
+            echo "config_path=src-tauri/tauri.release.updater.conf.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "config_path=src-tauri/tauri.release.conf.json" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build Tauri Host
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/host
           tagName: v__VERSION__
@@ -72,4 +86,4 @@ jobs:
           releaseBody: "Automated multi-platform build (Windows x64/ARM64 NSIS currentUser + macOS Universal DMG)."
           releaseDraft: true
           prerelease: false
-          args: --config src-tauri/tauri.release.conf.json --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}
+          args: --config ${{ steps.updater.outputs.config_path }} --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}

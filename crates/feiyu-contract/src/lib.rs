@@ -153,7 +153,9 @@ pub fn classify_permission_risk(permission: &str) -> RiskLevel {
     match permission {
         "fs:pick" | "fs:save" | "storage:kv" | "clipboard:write" | "sys:notify"
         | "sys:openExternal" => RiskLevel::Green,
-        "clipboard:read" | "screen:capture" | "ocr:recognize" => RiskLevel::Yellow,
+        "clipboard:read" | "screen:capture" | "ocr:recognize" | "hotkey" | "trigger:hotkey" => {
+            RiskLevel::Yellow
+        }
         p if p.starts_with("http:request:")
             || p.starts_with("browser:interact:")
             || p.starts_with("secret:use:")

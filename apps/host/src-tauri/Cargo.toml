@@ -10,13 +10,15 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+cc = "1"
 
 [dependencies]
 feiyu-contract = { path = "../../../crates/feiyu-contract" }
 feiyu-bundle = { path = "../../../crates/feiyu-bundle" }
 tauri = { version = "2", features = [] }
 tauri-plugin-global-shortcut = "2"
-tokio = { version = "1", features = ["net", "io-util", "sync", "time", "rt", "macros"] }
+tauri-plugin-updater = "2"
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "rt", "macros", "process"] }
 tokio-util = "0.7"
 serde.workspace = true
 serde_json.workspace = true
@@ -33,3 +35,20 @@ csv = "1"
 arboard = "3"
 rfd = "0.15"
 uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+png = "0.17"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+png = "0.17"
+windows = { version = "0.58", features = [
+    "Media_Ocr",
+    "Graphics_Imaging",
+    "Storage_Streams",
+    "Globalization",
+    "Foundation",
+    "Foundation_Collections",
+    "Win32_Foundation",
+    "Win32_System_DataExchange",
+    "Win32_UI_WindowsAndMessaging",
+] }

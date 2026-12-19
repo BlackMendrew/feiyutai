@@ -55,6 +55,29 @@
         "amount": "356.80"
       },
       "expectCalls": ["ui.openWindow"]
+    },
+    {
+      "name": "parses amount when OCR omits 小写 label",
+      "action": "captureAndFill",
+      "input": {},
+      "fixtures": {
+        "screen.captureRegion": { "image": "mock://invoice_no_xiaoxie.png", "width": 1000, "height": 600, "mimeType": "image/png" },
+        "ocr.recognize": {
+          "text": "增值税电子普通发票\n发票代码：031002200111\n发票号码：88776655\n价税合计：¥1280.50",
+          "blocks": []
+        },
+        "browser.fill": [
+          { "matched": "input[aria-label='发票代码']", "value": "031002200111" },
+          { "matched": "input[aria-label='发票号码']", "value": "88776655" },
+          { "matched": "input[aria-label='报销金额']", "value": "1280.50" }
+        ]
+      },
+      "expect": {
+        "filled": true,
+        "invoiceCode": "031002200111",
+        "invoiceNumber": "88776655",
+        "amount": "1280.50"
+      }
     }
   ]
 }
