@@ -72,4 +72,4 @@ jobs:
           releaseBody: "Automated multi-platform build (Windows x64/ARM64 NSIS currentUser + macOS Universal DMG)."
           releaseDraft: true
           prerelease: false
-          args: --config apps/host/src-tauri/tauri.release.conf.json --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}
+          args: --config src-tauri/tauri.release.conf.json --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}
