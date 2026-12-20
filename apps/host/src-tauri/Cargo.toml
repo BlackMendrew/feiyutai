@@ -27,7 +27,7 @@ regex.workspace = true
 semver.workspace = true
 base64.workspace = true
 rusqlite = { version = "0.32", features = ["bundled"] }
-keyring = "3"
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 calamine = "0.31"
 rust_xlsxwriter = "0.80"

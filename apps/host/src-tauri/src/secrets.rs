@@ -185,4 +185,15 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.code, "SECRET_DOMAIN_MISMATCH");
     }
+
+    #[test]
+    fn os_keyring_backend_persists_across_entries() {
+        let alias = format!("__feiyutai_test_{}__", uuid::Uuid::new_v4());
+        let backend = OsKeyringBackend;
+        backend.set_secret(&alias, "persisted-value-123").unwrap();
+        let fetched = backend.get_secret(&alias).unwrap();
+        assert_eq!(fetched.as_deref(), Some("persisted-value-123"));
+        backend.delete_secret(&alias).unwrap();
+        assert_eq!(backend.get_secret(&alias).unwrap(), None);
+    }
 }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "肥鱼台浏览器桥接（Feiyutai Bridge）",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "连接肥鱼台桌面宿主，支持受控网页语义化填表、读取与元素探测（Edge / Chrome 通用）。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5KJgxbPwi/rK+5qVZrfsHxMAaH0scCJd89TpQBfXXa9UhEvbXbGRwGkaKSGP3gsm1ZihMYSGJ6XczmdxyZY3/bJbuyxf5xZ5IrIkK4K5LXFEQwfZGBkfxpSlbjO0+6yGyyyVqP9yM+tpVd5Hso0uPlQZSu1VwjmUHuzdO6lcxe4z0+wlBxQ5ItbVn36qe9ZaY0vc/N6GflHhqpofAWy4bWZJNhnk3YfnGnN+Wq1l98QSVXucwRTJfcWU+W24kKdto4OJeIabpxSr27RzT07sW5CqOmq0U9z17dMhl3NZbCcRqvnmhcENgNrn/mjxh85e+QpqPzVzPIZbAPCKq0rW8wIDAQAB",
   "permissions": [
